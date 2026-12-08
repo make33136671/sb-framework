@@ -8,13 +8,19 @@ using SB.Framework.Models;
 namespace SB.Framework.Services.BackgroundTasks
 {
     /// <summary>
-    /// 自动数据库备份任务
+    /// 数据库自动备份任务
     ///
-    /// 调度方式：1 分钟轮询，内部判断"距上次本地备份是否超过 backup_interval_hours"，
-    /// 不依赖 cron。这样能容忍服务重启 / 任意时刻启动而不漂移备份时段。
-    ///
-    /// 流程：检查阈值 → 调用 DatabaseBackupService.CreateBackup → 配了 backup_upload_url 就上传到云端
-    /// → 更新本次记录 RemoteUploadStatus → 按 backup_keep_local_count 清理旧本地文件
+    /// <para><b>职责划分（2026-12 重构）</b></para>
+    /// <list type="bullet">
+    ///   <item>定时器 / 节流：本任务的 Interval 轮询 + <see cref="ShouldRunNowAsync"/> 只判断"距上次备份是否已满
+    ///   backup_interval_hours"，<b>不判断业务开关</b>。到点就调用 <see cref="ExecuteTaskAsync"/>。</item>
+    ///   <item>业务开关：由被执行的备份逻辑自己判断（本类 <see cref="ExecuteTaskAsync"/> 与
+    ///   <see cref="DatabaseBackupService.BackupAndUploadAsync"/> 内双重判断），关闭则跳过、不发 ERROR。</item>
+    /// </list>
+    /// <para>
+    /// 之所以不再把"开关"塞进 ShouldRunNowAsync：那样定时器一跳过，任务内部的开关检查就永远没有机会执行，
+    /// 两个职责耦合在一起，会出现"开关关着却在备份 / 关着却刷失败日志"这类无法解释的现象。
+    /// </para>
     /// </summary>
     public class DatabaseBackupTask : BaseBackgroundTask
     {
@@ -35,8 +41,9 @@ namespace SB.Framework.Services.BackgroundTasks
         protected override TimeSpan Interval => PollInterval;
 
         /// <summary>
-        /// 下次执行时间 = 上次本地备份时间 + backup_interval_hours
-        /// (节流条件，到时机才触发；轮询本身每分钟跑只是检查时机)
+        /// 下次执行时间 = 上次本地备份时间 + backup_interval_hours。
+        /// 只反映"调度时间"：总开关关闭时仍返回调度时间（任务本身在跑，只是每轮都会自行跳过），
+        /// 便于管理后台区分"任务停了"和"任务在跑但备份被关"。
         /// </summary>
         public override DateTime? NextRunTime
         {
@@ -45,29 +52,25 @@ namespace SB.Framework.Services.BackgroundTasks
                 if (Status != SB.Framework.Core.BackgroundTask.TaskStatus.Running) return null;
                 using var scope = _scopeFactory.CreateScope();
                 var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
-                if (!GetSettingBool(fsql, "backup_auto_enabled", true)) return null; // 总开关关
-                var intervalHours = GetSettingInt(fsql, "backup_interval_hours", 12);
-                if (intervalHours <= 0) return null; // 用户关闭定时备份
-                var latest = fsql.Select<DatabaseBackup>()
-                    .OrderByDescending(c => c.CreatedTime)
-                    .First();
-                if (latest == null) return AppTime.UtcNow; // 没备份过 → 下次轮询就备
-                return latest.CreatedTime.ToUniversalTime().AddHours(intervalHours);
+                return ComputeNextRunTime(fsql);
             }
         }
 
         /// <summary>
-        /// 节流条件：backup_interval_hours <= 0 直接关；距上次备份 < interval 小时也跳过
-        /// 手动 RunOnceAsync 绕过此判断 → 立即备份
+        /// 节流条件（<b>只做调度节流</b>）：
+        ///   - backup_interval_hours &lt;= 0 → 视为"不定时备份"，本轮跳过；
+        ///   - 距上次备份不足 interval 小时 → 本轮跳过。
+        /// 业务总开关 backup_auto_enabled <b>不在这里判断</b>，交给 <see cref="ExecuteTaskAsync"/>，
+        /// 这样手动 RunOnce 与定时触发走同一条业务判断路径。
+        /// 手动 RunOnceAsync 绕过此判断 → 立即进入备份流程（备份内部仍会看总开关）。
         /// </summary>
         protected override Task<bool> ShouldRunNowAsync(CancellationToken cancellationToken)
         {
             using var scope = _scopeFactory.CreateScope();
             var fsql = scope.ServiceProvider.GetRequiredService<IFreeSql>();
 
-            if (!GetSettingBool(fsql, "backup_auto_enabled", true)) return Task.FromResult(false); // 总开关关
             var intervalHours = GetSettingInt(fsql, "backup_interval_hours", 12);
-            if (intervalHours <= 0) return Task.FromResult(false);
+            if (intervalHours <= 0) return Task.FromResult(false); // 不定时备份
 
             var latest = fsql.Select<DatabaseBackup>()
                 .OrderByDescending(c => c.CreatedTime)
@@ -80,16 +83,35 @@ namespace SB.Framework.Services.BackgroundTasks
             return Task.FromResult(true);
         }
 
+        /// <summary>
+        /// 真正执行备份。这里<b>就是备份自己的业务判断入口</b>：
+        ///   1. backup_auto_enabled 关闭 → 记一条 INFO「已关闭，跳过」后 return（不算失败、不进熔断）；
+        ///   2. 否则调用 DatabaseBackupService.BackupAndUploadAsync（其内部会再判一次开关，防止其他入口漏判）。
+        /// </summary>
         protected override async Task ExecuteTaskAsync(CancellationToken cancellationToken)
         {
-            // 完全复用 DatabaseBackupService.BackupAndUploadAsync —— 跟 admin 手动备份 / 访问令牌 API 走同一套
             using var scope = _scopeFactory.CreateScope();
             var backupService = scope.ServiceProvider.GetRequiredService<DatabaseBackupService>();
+
+            // 业务总开关：关闭时静默跳过。写 INFO 而不是 ERROR —— 这是"按配置不执行"，不是故障。
+            // 轮询周期是 1 分钟，所以只有在状态变化时打印一次，避免每分钟刷屏。
+            if (!backupService.IsAutoBackupEnabled())
+            {
+                LogAutoBackupSkipped(backupService);
+                return;
+            }
+
+            // 完全复用 DatabaseBackupService.BackupAndUploadAsync —— 跟 admin 手动备份 / 访问令牌 API 走同一套
             var result = await backupService.BackupAndUploadAsync("auto-task", cancellationToken);
             if (result.Code != 0)
             {
                 LogError($"自动备份失败: {result.Message}");
                 WriteTaskLog(SB.Framework.Core.BackgroundTask.TaskLogLevel.Error, $"自动备份失败: {result.Message}");
+            }
+            else if (result.Message == DatabaseBackupService.AutoBackupDisabledMessage)
+            {
+                // 打开开关后又关闭的竞态：服务层判定为关闭并跳过，同样按"跳过"处理
+                LogAutoBackupSkipped(backupService);
             }
             else
             {
@@ -97,19 +119,32 @@ namespace SB.Framework.Services.BackgroundTasks
             }
         }
 
+        /// <summary>开关关闭时的日志：状态变化才写，避免 1 分钟轮询把同一句刷满日志表</summary>
+        private bool _lastAutoBackupDisabled;
+        private void LogAutoBackupSkipped(DatabaseBackupService backupService)
+        {
+            if (_lastAutoBackupDisabled) return;
+            _lastAutoBackupDisabled = true;
+            LogInfo("自动备份已关闭（backup_auto_enabled=false），本次跳过");
+            WriteTaskLog(SB.Framework.Core.BackgroundTask.TaskLogLevel.Info, "自动备份已关闭，跳过执行");
+        }
+
+        /// <summary>下次调度时间计算（总开关关闭时也返回，便于 UI 显示"任务在跑、按间隔待命"）</summary>
+        private static DateTime? ComputeNextRunTime(IFreeSql fsql)
+        {
+            var intervalHours = GetSettingInt(fsql, "backup_interval_hours", 12);
+            if (intervalHours <= 0) return null; // 不定时备份 → 没有下次
+            var latest = fsql.Select<DatabaseBackup>()
+                .OrderByDescending(c => c.CreatedTime)
+                .First();
+            if (latest == null) return AppTime.UtcNow; // 没备份过 → 下次轮询就备
+            return latest.CreatedTime.ToUniversalTime().AddHours(intervalHours);
+        }
+
         private static int GetSettingInt(IFreeSql fsql, string key, int def)
         {
             var s = fsql.Select<SystemSetting>().Where(c => c.Key == key).First();
             return s?.DataContent != null && int.TryParse(s.DataContent, out var n) ? n : def;
-        }
-
-        // Switch 类型存的是 "true"/"false" 字符串(兼容历史 "1"/"0")
-        private static bool GetSettingBool(IFreeSql fsql, string key, bool def)
-        {
-            var s = fsql.Select<SystemSetting>().Where(c => c.Key == key).First();
-            if (s?.DataContent == null) return def;
-            var v = s.DataContent.Trim().ToLowerInvariant();
-            return v == "true" || v == "1";
         }
     }
 }

@@ -15,6 +15,7 @@ public abstract class BaseBackgroundTask : BackgroundService
     private int _consecutiveFailures;
     private int _executionCount;
     private DateTime _lastHeartbeatTime = DateTime.MinValue;
+    private string? _lastFailureMessage;
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromMinutes(10);
 
     public TaskStatus Status { get; private set; } = TaskStatus.Stopped;
@@ -48,12 +49,24 @@ public abstract class BaseBackgroundTask : BackgroundService
         _fsql = fsql;
     }
 
+    /// <summary>
+    /// 真正执行工作的钩子（只在"要执行"时被调用）。
+    /// <para>职责是"把活干完"，<b>不负责</b>判断业务开关 / 是否到期 —— 那些由业务自己在方法内部判断后直接 return。</para>
+    /// </summary>
     protected abstract Task ExecuteTaskAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// 轮询时是否到了该执行的时机（默认 true 每轮都跑）；
-    /// 子类可 override 加"距上次执行时间 / 是否启用 / cron 命中" 等条件判断
-    /// **手动 RunOnceAsync 不会调用此方法**，可绕过节流强制执行
+    /// 本轮是否要执行（默认 true 每轮都跑）。
+    /// <para>
+    /// <b>这里只放"调度语义"</b>：例如节流（距上次执行未满间隔）、cron 命中窗口。
+    /// 返回 false 时本轮记为"已跳过"（不是失败，不写 ERROR、不计入熔断）。
+    /// </para>
+    /// <para>
+    /// ⚠️ <b>不要在这里放业务总开关</b>（如"数据库备份是否启用"）。
+    /// 业务开关属于任务自己的职责，应放在 <see cref="ExecuteTaskAsync"/> 内部判断后直接返回，
+    /// 这样定时触发、手动 <see cref="RunOnceAsync"/> 才会走同一条路径、行为一致。
+    /// </para>
+    /// <para>**手动 RunOnceAsync 不会调用本方法**，可绕过节流强制执行。</para>
     /// </summary>
     protected virtual Task<bool> ShouldRunNowAsync(CancellationToken cancellationToken) => Task.FromResult(true);
 
@@ -106,19 +119,17 @@ public abstract class BaseBackgroundTask : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested)
         {
-            // 节流 hook：到不到时机由子类决定（手动 RunOnceAsync 绕过此判断）
+            // 节流 hook：只判断"调度时机"（手动 RunOnceAsync 绕过此判断）。
+            // 业务开关（如"备份是否启用"）不在这里管 —— 那是任务自己 ExecuteTaskAsync 内部的职责，
+            // 否则定时器一跳过，任务的开关检查就永远没有机会执行。
             bool shouldRun;
             try { shouldRun = await ShouldRunNowAsync(stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch { shouldRun = true; /* hook 异常不阻塞，按到时机处理交给 ExecuteTaskAsync */ }
+            if (!shouldRun) { await SleepIntervalAsync(stoppingToken); continue; }
 
-            if (!shouldRun)
-            {
-                try { await Task.Delay(Interval, stoppingToken); }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                continue;
-            }
-
+            // 说明：ExecuteTaskAsync 抛"业务失败异常"才计入熔断；业务自己判断"不需要执行"后
+            // 正常 return（例如备份开关已关闭）算本轮成功，不进错误统计，也不会刷 ERROR 日志。
             var record = new TaskExecutionRecord { StartTime = AppTime.UtcNow };
 
             try
@@ -146,10 +157,22 @@ public abstract class BaseBackgroundTask : BackgroundService
                 record.ErrorMessage = ex.Message;
                 _consecutiveFailures++;
 
-                LogError($"Execution failed ({_consecutiveFailures}/{MaxConsecutiveFailures}): {ex.Message}");
-                WriteTaskLog(TaskLogLevel.Error,
-                    $"执行失败 ({_consecutiveFailures}/{MaxConsecutiveFailures}): {ex.Message}",
-                    ex.ToString());
+                // 同一错误在 Interval 内只写一次 ERROR 日志：
+                // 任务多为 1 分钟轮询，环境级故障（如 dump 工具缺失/版本不匹配）若每轮都写，
+                // 一天就是 1440 条，日志文件与 SYS_BackgroundTaskLog 会被同一句话刷爆。
+                // 熔断只在连续失败达到阈值时触发，这里不额外降频到熔断，但同消息不重复刷。
+                if (!string.Equals(_lastFailureMessage, ex.Message, StringComparison.Ordinal))
+                {
+                    _lastFailureMessage = ex.Message;
+                    LogError($"Execution failed ({_consecutiveFailures}/{MaxConsecutiveFailures}): {ex.Message}");
+                    WriteTaskLog(TaskLogLevel.Error,
+                        $"执行失败 ({_consecutiveFailures}/{MaxConsecutiveFailures}): {ex.Message}",
+                        ex.ToString());
+                }
+                else
+                {
+                    LogDebug($"Execution failed again ({_consecutiveFailures}/{MaxConsecutiveFailures}), same error suppressed: {ex.Message}");
+                }
 
                 if (_consecutiveFailures >= MaxConsecutiveFailures)
                 {
@@ -167,14 +190,7 @@ public abstract class BaseBackgroundTask : BackgroundService
                 _executionRecords.Add(record);
             }
 
-            try
-            {
-                await Task.Delay(Interval, stoppingToken);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
+            if (!await SleepIntervalAsync(stoppingToken)) break;
         }
 
         if (Status != TaskStatus.Failed)
@@ -197,6 +213,20 @@ public abstract class BaseBackgroundTask : BackgroundService
     protected virtual Task OnStartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     protected virtual Task OnStopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     protected virtual Task OnRestartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>睡一个 Interval；被取消返回 false（调用方据此退出循环）</summary>
+    private async Task<bool> SleepIntervalAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await Task.Delay(Interval, stoppingToken);
+            return true;
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
 
     protected string TaskShortName => GetType().Name.EndsWith("Task")
         ? GetType().Name[..^4]

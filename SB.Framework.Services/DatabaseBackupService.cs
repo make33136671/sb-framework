@@ -223,13 +223,26 @@ namespace SB.Framework.Services
 
         /// <summary>
         /// 完整备份流程（统一入口，定时任务 / Admin 手动 / 访问令牌 API 都调它）：
-        ///   1. CreateBackup 本地 dump + zip + insert
-        ///   2. 启用了云端备份 → UploadLatestAsync 推到 CloudConfig.ServerUrl 并落 RemoteUpload* 字段
-        ///   3. 按 backup_keep_local_count 清理超期本地备份
+        ///   1. 业务总开关 backup_auto_enabled 关闭 → 直接返回"已跳过"（不发错误、不做任何 I/O）
+        ///   2. CreateBackup 本地 dump + zip + insert
+        ///   3. 启用了云端备份 → UploadLatestAsync 推到 CloudConfig.ServerUrl 并落 RemoteUpload* 字段
+        ///   4. 按 backup_keep_local_count 清理超期本地备份
         /// 任意一步业务失败不抛异常（除非 CreateBackup 本身失败），返回 result.Code 给调用方
         /// </summary>
+        /// <remarks>
+        /// 开关判断放在这里而不是只放在定时任务里：开关属于"备份"这个业务自己的职责。
+        /// 定时器只管到点调用，调用进来后由备份决定要不要干活，所有入口（定时/手动/API）行为一致。
+        /// </remarks>
         public virtual async Task<Result> BackupAndUploadAsync(string createdBy, CancellationToken ct = default)
         {
+            // 总开关复核：定时任务在发起前已经判过一次，这里再判一次是为了兜住
+            // "判断通过后、真正开跑前被关闭"的竞态，以及其它直接调用本方法的入口。
+            if (!IsAutoBackupEnabled())
+            {
+                _logger.LogInformation("自动备份已关闭（backup_auto_enabled=false），跳过本次备份，调用方 {CreatedBy}", createdBy);
+                return Result.Success(AutoBackupDisabledMessage, new { skipped = true, reason = "backup_auto_enabled=false" });
+            }
+
             // 直接 await CreateBackupAsync,IBackupTool.DumpAsync 内部已经全部走 async Process API
             // (WaitForExitAsync / ReadToEndAsync),不再有同步阻塞,无需 Task.Run wrapper。
             var result = await CreateBackupAsync(createdBy, null, ct);
@@ -238,6 +251,42 @@ namespace SB.Framework.Services
             await TryUploadLatestAsync(ct);
             TryCleanupOldBackups();
             return result;
+        }
+
+        /// <summary>总开关关闭时的返回值文案（调用方据此识别"跳过"而非"失败"）</summary>
+        public const string AutoBackupDisabledMessage = "自动备份已关闭，已跳过";
+
+        /// <summary>
+        /// 人工触发备份（Admin 后台"备份数据库"按钮 / 访问令牌 API）：
+        /// 与 <see cref="BackupAndUploadAsync"/> 走同一套 dump + 上传 + 清理流程，
+        /// 但<b>不看</b>自动备份总开关 —— 人工操作就是要立即备份，
+        /// 总开关只约束「定时自动备份」（由 DatabaseBackupTask 判断）。
+        /// </summary>
+        public async Task<Result> CreateAndUploadManuallyAsync(string createdBy, CancellationToken ct = default)
+        {
+            var result = await CreateBackupAsync(createdBy, null, ct);
+            if (result.Code != 0) return result;
+
+            await TryUploadLatestAsync(ct);
+            TryCleanupOldBackups();
+            return result;
+        }
+
+        /// <summary>业务总开关 backup_auto_enabled（缺省视为开启，与历史行为一致）</summary>
+        public bool IsAutoBackupEnabled()
+        {
+            try
+            {
+                var s = _fsql.Select<SystemSetting>().Where(c => c.Key == "backup_auto_enabled").First();
+                if (s?.DataContent == null) return true;
+                var v = s.DataContent.Trim().ToLowerInvariant();
+                return v == "true" || v == "1";
+            }
+            catch
+            {
+                // 设置表临时不可读时不阻断备份：缺省按开启处理，避免因读配置失败而静默不备份
+                return true;
+            }
         }
 
         /// <summary>

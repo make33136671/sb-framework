@@ -33,10 +33,15 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 触发数据库备份（Admin 后台）
         /// 走 BackupAndUploadAsync 统一流程：本地备份 + (启用了)云端上传 + 清理旧备份
+        /// <para>
+        /// 注意：本接口是<b>人工操作</b>，属于备份业务本身，不受自动备份总开关 backup_auto_enabled 限制
+        /// （人工点"立即备份"就是要立刻备份）。总开关只针对「定时自动备份」，
+        /// 定时任务在 DatabaseBackupTask.ExecuteTaskAsync 内部判断它。
+        /// </para>
         /// </summary>
         [HttpPost]
         public Task<Result> Backup(CancellationToken ct)
-            => _service.BackupAndUploadAsync(User.Username(), ct);
+            => _service.CreateAndUploadManuallyAsync(User.Username(), ct);
 
         /// <summary>
         /// 备份记录列表
@@ -87,11 +92,11 @@ namespace SB.Framework.WebApi.Controllers
 
         /// <summary>
         /// 触发数据库备份（自动化/定时 API,走 JwtAdmin:FullAccess 访问令牌或密码 JWT）
-        /// 同样走 BackupAndUploadAsync 统一流程
+        /// 同样走「人工备份」流程：不受自动备份总开关限制
         /// </summary>
         [HttpPost("/api/Database/Backup")]
         public Task<Result> ApiBackup(CancellationToken ct)
-            => _service.BackupAndUploadAsync(User.Username(), ct);
+            => _service.CreateAndUploadManuallyAsync(User.Username(), ct);
 
         /// <summary>
         /// 手动上传/重试上传 一份本地备份到云端

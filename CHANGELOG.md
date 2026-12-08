@@ -4,6 +4,30 @@
 
 ## [Unreleased]
 
+## [0.5.7] - 2026-12-08
+
+> 后台任务职责划分修正：**定时器只管调度，业务开关归业务自己判断**。`SB.Framework.Core 0.5.1` + `SB.Framework.Services 0.5.4`（WebApi 0.5.6 无需升版，随 Services 传递生效）。
+
+### Fixed
+
+- **「数据库自动备份」关闭后仍在跑 / 关闭后仍刷失败日志**：`backup_auto_enabled` 的判断原先只写在 `DatabaseBackupTask.ShouldRunNowAsync` 里。框架轮询循环在 `shouldRun=false` 时直接 `continue`，导致 `ExecuteTaskAsync` 里的业务判断永远没有机会执行 —— 开关职责跑到了定时器身上。现按"各干各的"重新划分：
+  - **定时器**（`BaseBackgroundTask`）：只判断调度时机（`ShouldRunNowAsync`：节流 / cron），到点就调用执行方法，不碰业务开关。
+  - **业务**（`DatabaseBackupTask.ExecuteTaskAsync` → `DatabaseBackupService.BackupAndUploadAsync`）：自己读总开关，关闭就返回「已跳过」，不 dump、不写 ERROR、不计熔断。
+  - 手动触发（后台任务「执行一次」）与定时触发走同一条业务判断路径，行为一致。
+- **同一条执行错误不再按轮询周期刷屏**：任务多为 1 分钟轮询，环境级故障（dump 工具缺失 / 客户端与服务端版本不匹配）原先每轮都写一条 ERROR（实测单日 1440 条、整库累积 2.5 万条 `自动备份失败`）。现在同一错误消息只在首次出现时写 ERROR + 任务日志，重复出现降为 DEBUG；连续失败计数与熔断逻辑不变。
+
+### Added
+
+- `DatabaseBackupService.IsAutoBackupEnabled()`：统一的自动备份开关读取入口（设置表不可读时按"开启"处理，避免因读配置失败而静默不备份）。
+- `DatabaseBackupService.CreateAndUploadManuallyAsync()`：人工备份入口（Admin「备份数据库」按钮 / 访问令牌 API）。**人工备份不受自动备份总开关限制** —— 总开关只约束定时自动备份。
+- `DatabaseBackupService.AutoBackupDisabledMessage` 常量，供调用方区分"按配置跳过"与"执行失败"。
+- `BaseBackgroundTask` 文档明确 `ShouldRunNowAsync` 只放调度语义、禁止放业务总开关（附原因说明）。
+
+### Changed
+
+- `DatabaseBackupTask.NextRunTime` 改为只反映调度时间：总开关关闭时不再返回 `null`，便于管理后台区分「任务已停止」与「任务在跑、按配置跳过」。
+- 开关关闭时的跳过日志只在状态变化时写一次 INFO，避免 1 分钟轮询把同一句刷满 `SYS_BackgroundTaskLog`。
+
 ## [0.5.6] - 2026-10-13
 
 > 数据库备份补齐「恢复」的另一半：此前只能备份/下载，无法把外部备份文件导回系统。`SB.Framework.Services 0.5.3` + `SB.Framework.WebApi 0.5.6` 配套发布。
