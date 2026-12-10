@@ -64,33 +64,65 @@ PM 的「数据库自动备份」开关 `backup_auto_enabled` 关闭后，定时
 - PM 用新包强制 restore + 编译通过（0 错误），产物 `SB.Framework.Core 0.5.1.0` / `Services 0.5.4.0`，
   反射确认 `IsAutoBackupEnabled` / `CreateAndUploadManuallyAsync` / `AutoBackupDisabledMessage` 均在
 
-## 五、未完成：发布被库端 API Key 拒绝 ⚠️
+## 五、发布状态（2026-12-10 已部分恢复）
 
-包已打好：`/root/saibo/sb/sb-framework/dist/nupkgs/`
-（`SB.Framework.Core.0.5.1.nupkg`、`SB.Framework.Services.0.5.4.nupkg`）
+### ✅ 已发布：内网 BaGet `192.168.2.110:8082`
 
-两个库都拒绝推送：
+`SB.Framework.Core 0.5.1` 与 `SB.Framework.Services 0.5.4` 已推送并核验：
 
-| 目标 | 结果 |
-|---|---|
-| nuget.org | 403 `The specified API key is invalid, has expired, or does not have permission`（4 个包全拒绝，非单包问题） |
-| baget.saibo.club | 401 Unauthorized（`d77f86fba8cd73cee8e4bcb3938a9fb3` 已失效） |
+- `GET /v3/package/sb.framework.core/index.json` → `["0.5.0","0.5.1"]`
+- `GET /v3/package/sb.framework.services/index.json` → `["0.5.1","0.5.2","0.5.3","0.5.4"]`
+- 回下载 nupkg 核对：nuspec `<version>` 正确；`SB.Framework.Services.dll` 内含
+  `IsAutoBackupEnabled` / `CreateAndUploadManuallyAsync` / `AutoBackupDisabledMessage`
+- 消费侧实测：net10.0 工程引用 `Core 0.5.1` + `Services 0.5.4`，restore + build 通过（0 错 0 警）
 
-另：`scripts/pack-push.sh` 的 BaGet 地址常量仍是 `https://nuget.saibo.club/v3/index.json`（404），
-实际主机为 `https://baget.saibo.club`，需一并修正。
+> ⚠️ 包目标框架是 **net10.0**——派生项目若是 net9.0 会报 `NU1202`，不是包坏了。
 
-**恢复发布后执行：**
+根因不是"key 全失效"，而是 `scripts/pack-push.sh` 的 BaGet 地址早已过期
+（`nuget.saibo.club` → 404，`192.168.10.68` → 不可达），连到不存在的库自然 401。脚本已修正：
+
+| 位置 | 旧值 | 现值 |
+|---|---|---|
+| `SOURCE_BAGET_HTTPS` | `nuget.saibo.club`（404） | `https://baget.saibo.club/v3/index.json` |
+| `SOURCE_BAGET_HTTP` | `192.168.10.68`（不可达） | `http://192.168.2.110:8082/v3/index.json` |
+| 内置 BaGet key 默认值 | `d77f86f…`（已失效） | 110 上 baget 容器当前 key |
+
+日常发布命令（key 自动从凭据文件读，仍需手输则用 `--api-key`）：
+
+```bash
+cd /root/saibo/sb/sb-framework
+./scripts/pack-push.sh --source baget --source-http                                   # 发内网
+./scripts/pack-push.sh --source baget --source-http --project SB.Framework.Core       # 单包
+```
+
+### ❌ 仍未发布：公网 nuget.org
+
+`~/.config/sb-framework/nuget-credentials` 的 `NUGET_ORG_API_KEY` 实测 **403
+`The specified API key is invalid, has expired, or does not have permission`**（2026-12-10 复测）。
+nuget.org 上 `Core` 仍只有 0.5.0、`Services` 只有 0.5.1–0.5.3 —— **外部使用者还拿不到本次升级**。
+
+需到 https://www.nuget.org/account/apikeys 重新签发（Scope: Push new packages and package versions，
+Glob pattern 填 `SB.*`），写回凭据文件后执行：
 
 ```bash
 cd /root/saibo/sb/sb-framework/dist/nupkgs
-dotnet nuget push SB.Framework.Core.0.5.1.nupkg     --source <源> --api-key <新key>
-dotnet nuget push SB.Framework.Services.0.5.4.nupkg --source <源> --api-key <新key>
+dotnet nuget push SB.Framework.Core.0.5.1.nupkg     --source https://api.nuget.org/v3/index.json --api-key <新key>
+dotnet nuget push SB.Framework.Services.0.5.4.nupkg --source https://api.nuget.org/v3/index.json --api-key <新key>
 ```
 
-然后 PM 侧即可按 `fe48e7b` 的 csproj 正常 `dotnet publish` 部署。
+（或直接 `./scripts/pack-push.sh --source nuget`，key 从凭据文件读。）
+
+### 派生项目切换（内网已可用）
+
+PM 按 `fe48e7b` 改 csproj 后即可 `dotnet publish`。内网源已核验能还原新版本；
+**重新构建**出的容器里 `SB.Framework.Services.dll` 才会含上述三个新 API
+（2026-12-10 检查 agenthub / linkvault / dramafloow 三个线上容器，均为旧版，0 命中）。
 
 ## 六、回滚
 
 - 框架：`git revert c661d3a`，版本号退回 Core 0.5.0 / Services 0.5.3
 - PM：`git revert fe48e7b`（csproj 引用退回旧版）
-- 两个包均未成功发布，因此线上未受影响，无需回滚运行时
+- **内网 BaGet 已发布 0.5.1 / 0.5.4**：只要没有派生项目切到新版本，线上运行时不受影响。
+  BaGet 不支持删版本，如需彻底撤回须在 BaGet 数据目录处理（`/root/docker/baget/data`）。
+- **nuget.org 未发布**，公网侧无需回滚。
+- 派生项目若要回退：把 csproj 版本改回 0.5.0 / 0.5.3 重新 restore + 部署即可（内网仍保留旧版本）。

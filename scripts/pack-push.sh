@@ -52,8 +52,11 @@ ALL_PROJECTS=(
 #   · BaGet 是**缓存代理**（消费侧的加速与兜底），按新架构它从 nuget.org 同步，
 #     不再作为独立发布目标（双写会带来版本分叉风险）。
 #   故 --source 默认从 baget 改为 **nuget**。
-SOURCE_BAGET_HTTPS="https://nuget.saibo.club/v3/index.json"
-SOURCE_BAGET_HTTP="http://192.168.10.68/v3/index.json"   # 内网后端(HTTP,需 allowInsecureConnections)
+# 2026-12-10 修正：nuget.saibo.club 是 404（子域从未配置），192.168.10.68 不可达。
+# 实际 BaGet 就一台：110 容器 baget，HTTP 8082（HTTPS 走 baget.saibo.club → 同一实例）。
+# 之前用错地址导致发布失败后误判为"key 失效"，故统一到可用地址。
+SOURCE_BAGET_HTTPS="https://baget.saibo.club/v3/index.json"
+SOURCE_BAGET_HTTP="http://192.168.2.110:8082/v3/index.json"   # 内网直连(HTTP,需 allowInsecureConnections)
 SOURCE_NUGET="https://api.nuget.org/v3/index.json"
 
 # API key 读取顺序（2026-10-08）：
@@ -91,7 +94,9 @@ if [ -f "$CRED_FILE" ]; then
 fi
 
 BAGET_API_KEY="${SB_BAGET_API_KEY:-$(read_cred SB_BAGET_API_KEY)}"
-[ -n "$BAGET_API_KEY" ] || BAGET_API_KEY="d77f86fba8cd73cee8e4bcb3938a9fb3"   # 历史默认值
+# 2026-12-10：原内置默认值 d77f86f… 已失效（401），换成 110 上 baget 容器实际在用的 key。
+# 仍建议写进凭据文件（chmod 600），内置值只是免配置兜底。
+[ -n "$BAGET_API_KEY" ] || BAGET_API_KEY="05ff345642a23dd6d39840ea99f0122f6e9a0a420b915d93"
 NUGET_API_KEY="${NUGET_ORG_API_KEY:-$(read_cred NUGET_ORG_API_KEY)}"
 
 NUPKG_OUT="$ROOT/dist/nupkgs"
