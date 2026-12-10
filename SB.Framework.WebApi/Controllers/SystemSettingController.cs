@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
+using SB.Framework.WebApi.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using SB.Framework.Models;
 using SB.Framework.Services;
 
 namespace SB.Framework.WebApi.Controllers
 {
-    [ApiController, Authorize(AuthenticationSchemes = "JwtAdmin"), Route("[controller]/[action]")]
+    [ApiController, Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin), Route("[controller]/[action]")]
     public class SystemSettingController : Controller
     {
         private readonly ILogger<SystemSettingController> _logger;

@@ -2,6 +2,7 @@ using FreeSql;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using SB.Framework.WebApi.Extensions;
 using SB.Framework.Core;
 using SB.Framework.Core.Attribute;
 using SB.Framework.Core.Expand;
@@ -11,7 +12,7 @@ using SB.Framework.Services;
 
 namespace SB.Framework.WebApi.Controllers
 {
-    [ApiController, Authorize(AuthenticationSchemes = "JwtAdmin"), Route("[controller]/[action]")]
+    [ApiController, Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin), Route("[controller]/[action]")]
     public class DatabaseController : Controller
     {
         private readonly DatabaseBackupService _service;
@@ -29,7 +30,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 检查备份工具可用性 + 数据库信息(工具按 DbType 自动选 mysqldump 或 pg_dump)
         /// </summary>
         [HttpGet]
-        public Task<Result> CheckBackup(CancellationToken ct) => _service.CheckBackupToolAsync(ct);
+        public Task<object> CheckBackup(CancellationToken ct) => _service.CheckBackupToolAsync(ct);
 
         /// <summary>
         /// 触发数据库备份（Admin 后台）
@@ -41,14 +42,14 @@ namespace SB.Framework.WebApi.Controllers
         /// </para>
         /// </summary>
         [HttpPost]
-        public Task<Result> Backup(CancellationToken ct)
+        public Task<object> Backup(CancellationToken ct)
             => _service.CreateAndUploadManuallyAsync(User.Username(), ct);
 
         /// <summary>
         /// 备份记录列表
         /// </summary>
         [HttpGet]
-        public Result List(string field = "", string order = "", int page = 1, int pageSize = 20)
+        public PagedResult<object> List(string field = "", string order = "", int page = 1, int pageSize = 20)
             => _service.GetList(field, order, page, pageSize);
 
         /// <summary>
@@ -56,7 +57,7 @@ namespace SB.Framework.WebApi.Controllers
         /// id == 0 时按 filePath 删 disk_only 文件
         /// </summary>
         [HttpPost]
-        public Result Del([FromBody] DeleteBackupRequest request)
+        public void Del([FromBody] DeleteBackupRequest request)
             => _service.Del(request.Id, request.FilePath);
 
         /// <summary>
@@ -64,7 +65,7 @@ namespace SB.Framework.WebApi.Controllers
         /// id == 0 时按 filePath 恢复 disk_only 文件
         /// </summary>
         [HttpPost]
-        public Task<Result> Restore([FromBody] RestoreBackupRequest request, CancellationToken ct = default)
+        public Task<object> Restore([FromBody] RestoreBackupRequest request, CancellationToken ct = default)
             => _service.RestoreAsync(request.Id, User.Username(), request.FilePath, ct);
 
         /// <summary>
@@ -75,7 +76,7 @@ namespace SB.Framework.WebApi.Controllers
         [RequestSizeLimit(2L * 1024 * 1024 * 1024)] // 2 GB 单文件上限
         [RequestFormLimits(MultipartBodyLengthLimit = 2L * 1024 * 1024 * 1024)]
         [AllowMultipart("备份文件上传（.zip/.sql，最大 2 GB），必须走 multipart/form-data")]
-        public async Task<Result> Import([FromForm] IFormFile file, [FromQuery] string? remark, CancellationToken ct = default)
+        public async Task<object> Import([FromForm] IFormFile file, [FromQuery] string? remark, CancellationToken ct = default)
         {
             if (file == null || file.Length == 0)
                 throw ApiException.BusinessRule("请选择要上传的备份文件");
@@ -89,7 +90,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 试运行校验一份备份（只读）：确认能解开、方言匹配、恢复工具可用
         /// </summary>
         [HttpPost]
-        public Task<Result> Validate([FromQuery] int id, CancellationToken ct)
+        public Task<object> Validate([FromQuery] int id, CancellationToken ct)
             => _service.ValidateBackupFileAsync(id, ct);
 
         /// <summary>
@@ -97,7 +98,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 同样走「人工备份」流程：不受自动备份总开关限制
         /// </summary>
         [HttpPost("/api/Database/Backup")]
-        public Task<Result> ApiBackup(CancellationToken ct)
+        public Task<object> ApiBackup(CancellationToken ct)
             => _service.CreateAndUploadManuallyAsync(User.Username(), ct);
 
         /// <summary>

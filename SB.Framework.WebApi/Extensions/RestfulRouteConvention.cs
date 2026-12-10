@@ -1,6 +1,7 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ActionConstraints;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
 using Microsoft.AspNetCore.Mvc.Routing;
 
@@ -78,13 +79,12 @@ public class RestfulRouteConvention : IApplicationModelConvention
 
                     selector.AttributeRouteModel = new AttributeRouteModel(new RouteAttribute(template));
 
-                    // 没有显式 [HttpXxx] 时按动作名推断动词
-                    if (selector.ActionConstraints == null || selector.ActionConstraints.Count == 0)
+                    // 没有显式 [HttpXxx] 时按动作名推断动词（Selectors 的 ActionConstraints 只读，
+                    // 只能往集合里 Add，不能整体赋值）
+                    if (selector.ActionConstraints.Count == 0)
                     {
-                        selector.ActionConstraints = new List<IActionConstraintMetadata>
-                        {
-                            new HttpMethodActionConstraint(new[] { InferVerb(action.ActionName) })
-                        };
+                        selector.ActionConstraints.Add(
+                            new HttpMethodActionConstraint(new[] { InferVerb(action.ActionName) }));
                     }
                 }
             }

@@ -603,7 +603,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 获取管理员列表
         /// </summary>
-        public virtual SB.Framework.Models.PagedResult<object> GetList(string username = "", string name = "", int? roleId = null, string field = "", string order = "", int page = 1, int pageSize = 999)
+        public virtual PagedResult<object> GetList(string username = "", string name = "", int? roleId = null, string field = "", string order = "", int page = 1, int pageSize = 999)
         {
             var query = Select
 .Include(c => c.AdminRole);
@@ -638,7 +638,7 @@ namespace SB.Framework.Services
             }
             );
 
-            return SB.Framework.Models.PagedResult<object>.From(data, dataCount);
+            return PagedResult<object>.From(data, dataCount);
         }
 
         /// <summary>
@@ -851,7 +851,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 获取管理员列表（权限由 Role 控制）
         /// </summary>
-        public virtual SB.Framework.Models.PagedResult<object> GetAdminList(
+        public virtual PagedResult<object> GetAdminList(
             string username = "",
             string name = "",
             int? roleId = null,
@@ -893,7 +893,7 @@ namespace SB.Framework.Services
                 }
             );
 
-            return SB.Framework.Models.PagedResult<object>.From(data, dataCount);
+            return PagedResult<object>.From(data, dataCount);
         }
 
         /// <summary>

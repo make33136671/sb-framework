@@ -1,12 +1,13 @@
 using FreeSql;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using SB.Framework.WebApi.Extensions;
 using SB.Framework.Core.FreeSql;
 using SB.Framework.Models;
 
 namespace SB.Framework.WebApi.Controllers
 {
-    [ApiController, Authorize(AuthenticationSchemes = "JwtAdmin"), Route("[controller]/[action]")]
+    [ApiController, Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin), Route("[controller]/[action]")]
     public class LoginLogController : Controller
     {
         private readonly IFreeSql _fsql;

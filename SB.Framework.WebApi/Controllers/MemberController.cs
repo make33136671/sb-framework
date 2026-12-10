@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using SB.Framework.WebApi.Extensions;
 using SB.Framework.Models;
 using SB.Framework.Services;
 
 namespace SB.Framework.WebApi.Controllers
 {
-    [ApiController, Authorize(AuthenticationSchemes = "JwtAdmin"), Route("[controller]/[action]")]
+    [ApiController, Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin), Route("[controller]/[action]")]
     public class MemberController : Controller
     {
         private readonly MemberService _service;
@@ -60,7 +61,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 会员下拉搜索
         /// </summary>
         [HttpGet]
-        public List<object> Search(string? keyword = null, int limit = 20)
+        public object Search(string? keyword = null, int limit = 20)
             => _service.Search(keyword, limit);
 
         /// <summary>

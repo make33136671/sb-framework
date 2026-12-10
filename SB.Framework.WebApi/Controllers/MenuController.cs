@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using SB.Framework.WebApi.Extensions;
 using SB.Framework.Services;
 using SB.Framework.Models;
 using Microsoft.AspNetCore.Http;
@@ -11,7 +12,7 @@ namespace SB.Framework.WebApi.Controllers;
 /// 菜单管理
 /// </summary>
 [ApiController,
-    Authorize(AuthenticationSchemes = "JwtAdmin"),
+    Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin),
     Route("[controller]/[action]")]
 public class MenuController : Controller
 {

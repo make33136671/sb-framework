@@ -101,21 +101,28 @@ namespace SB.Framework.Services.BackgroundTasks
                 return;
             }
 
-            // 完全复用 DatabaseBackupService.BackupAndUploadAsync —— 跟 admin 手动备份 / 访问令牌 API 走同一套
-            var result = await backupService.BackupAndUploadAsync("auto-task", cancellationToken);
-            if (result.Code != 0)
+            // 完全复用 DatabaseBackupService.BackupAndUploadAsync —— 跟 admin 手动备份 / 访问令牌 API 走同一套。
+            // 新契约：成功返回数据对象、业务失败直接 throw ApiException（不再有 Result.Code/Message 信封），
+            // 定时任务只需把异常记成 Error 级任务日志，不再静默吞掉。
+            try
             {
-                LogError($"自动备份失败: {result.Message}");
-                WriteTaskLog(SB.Framework.Core.BackgroundTask.TaskLogLevel.Error, $"自动备份失败: {result.Message}");
+                var result = await backupService.BackupAndUploadAsync("auto-task", cancellationToken);
+
+                // 开关竞态：服务层判定为关闭并返回 { skipped: true }，同样按"跳过"处理
+                if (result is IReadOnlyDictionary<string, object?> d
+                    && d.TryGetValue("skipped", out var skipped) && skipped is true)
+                {
+                    LogAutoBackupSkipped(backupService);
+                }
+                else
+                {
+                    WriteTaskLog(SB.Framework.Core.BackgroundTask.TaskLogLevel.Info, "本地备份 + 云端上传 + 清理 已执行");
+                }
             }
-            else if (result.Message == DatabaseBackupService.AutoBackupDisabledMessage)
+            catch (Exception ex)
             {
-                // 打开开关后又关闭的竞态：服务层判定为关闭并跳过，同样按"跳过"处理
-                LogAutoBackupSkipped(backupService);
-            }
-            else
-            {
-                WriteTaskLog(SB.Framework.Core.BackgroundTask.TaskLogLevel.Info, "本地备份 + 云端上传 + 清理 已执行");
+                LogError($"自动备份失败: {ex.Message}");
+                WriteTaskLog(SB.Framework.Core.BackgroundTask.TaskLogLevel.Error, $"自动备份失败: {ex.Message}");
             }
         }
 

@@ -1,5 +1,6 @@
 using System.Dynamic;
 using Microsoft.AspNetCore.Authorization;
+using SB.Framework.WebApi.Extensions;
 using SB.Framework.Core.Attribute;
 using Microsoft.AspNetCore.Mvc;
 using SB.Framework.Core.Expand;
@@ -16,7 +17,7 @@ namespace SB.Framework.WebApi.Controllers;
 /// 保存 / 上传 / 回滚后默认触发 AppShutdownHelper.GracefulStop，让 systemd 拉起新进程加载最新配置。
 /// </summary>
 [ApiController]
-[Authorize(AuthenticationSchemes = "JwtAdmin")]
+[Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin)]
 [Route("[controller]/[action]")]
 public class AppSettingsController : Controller
 {

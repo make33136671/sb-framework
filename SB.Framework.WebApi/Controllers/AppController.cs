@@ -417,7 +417,7 @@ public class AppController : Controller
         _cacheService.RemoveByPrefix(request.Prefix);
         _logger.LogWarning("Cache with prefix '{Prefix}' cleared by {Username}", request.Prefix, username);
 
-        var name = category.Name ?? prefix;
+        var name = category.Name ?? request.Prefix;
         return new { message = $"{name}缓存已清空" };
     }
 

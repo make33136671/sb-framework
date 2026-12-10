@@ -54,7 +54,7 @@ namespace SB.Framework.Services
         /// <param name="operatorName">操作人</param>
         /// <param name="remark">备注</param>
         /// <param name="ct">取消令牌</param>
-        public virtual async Task<Result> ImportBackupAsync(
+        public virtual async Task<object> ImportBackupAsync(
             Stream stream, string originalFileName, string operatorName,
             string? remark = null, CancellationToken ct = default)
         {
@@ -166,7 +166,18 @@ namespace SB.Framework.Services
                     "备份文件导入成功: {FileName}，原始名 {Original}，大小 {Size}bytes，方言 {Dialect}，操作人 {Operator}",
                     zipFileName, originalFileName, fi.Length, detected, operatorName);
 
-                return Void;
+                return new
+                {
+                    record.Id,
+                    record.FileName,
+                    record.FilePath,
+                    record.FileSize,
+                    record.CreatedBy,
+                    record.CreatedTime,
+                    record.Md5,
+                    detectedDialect = detected,
+                    sourceMd5,
+                };
             }
             catch (Exception ex)
             {
@@ -220,20 +231,24 @@ namespace SB.Framework.Services
         /// 开关判断放在这里而不是只放在定时任务里：开关属于"备份"这个业务自己的职责。
         /// 定时器只管到点调用，调用进来后由备份决定要不要干活，所有入口（定时/手动/API）行为一致。
         /// </remarks>
-        public virtual async Task<Result> BackupAndUploadAsync(string createdBy, CancellationToken ct = default)
+        public virtual async Task<object> BackupAndUploadAsync(string createdBy, CancellationToken ct = default)
         {
             // 总开关复核：定时任务在发起前已经判过一次，这里再判一次是为了兜住
             // "判断通过后、真正开跑前被关闭"的竞态，以及其它直接调用本方法的入口。
             if (!IsAutoBackupEnabled())
             {
                 _logger.LogInformation("自动备份已关闭（backup_auto_enabled=false），跳过本次备份，调用方 {CreatedBy}", createdBy);
-                return new { skipped = true, reason = "backup_auto_enabled=false" };
+                // 用字典而不是匿名类型：调用方（定时任务）能直接按 key 判断"跳过"，无需反射
+                return new Dictionary<string, object?>
+                {
+                    ["skipped"] = true,
+                    ["reason"] = "backup_auto_enabled=false",
+                };
             }
 
             // 直接 await CreateBackupAsync,IBackupTool.DumpAsync 内部已经全部走 async Process API
             // (WaitForExitAsync / ReadToEndAsync),不再有同步阻塞,无需 Task.Run wrapper。
             var result = await CreateBackupAsync(createdBy, null, ct);
-            if (result.Code != 0) return result;
 
             await TryUploadLatestAsync(ct);
             TryCleanupOldBackups();
@@ -249,10 +264,9 @@ namespace SB.Framework.Services
         /// 但<b>不看</b>自动备份总开关 —— 人工操作就是要立即备份，
         /// 总开关只约束「定时自动备份」（由 DatabaseBackupTask 判断）。
         /// </summary>
-        public async Task<Result> CreateAndUploadManuallyAsync(string createdBy, CancellationToken ct = default)
+        public async Task<object> CreateAndUploadManuallyAsync(string createdBy, CancellationToken ct = default)
         {
             var result = await CreateBackupAsync(createdBy, null, ct);
-            if (result.Code != 0) return result;
 
             await TryUploadLatestAsync(ct);
             TryCleanupOldBackups();
@@ -339,11 +353,11 @@ namespace SB.Framework.Services
         /// 检查备份工具是否可用 + 返回数据库详细信息(版本/字符集/表数/大小/行数/最近备份时间)。
         /// 工具选取按 DbConfig.DbType:MySQL 用 mysqldump/mysql,PostgreSQL 用 pg_dump/psql。
         ///
-        /// 返回 Result 字段:
+        /// 返回字段:
         ///   - 新名:dumpToolName / restoreToolName / dumpToolAvailable / restoreToolAvailable / dumpToolVersion
         ///   - 旧名:available / mysqlClientAvailable / version(保留兼容旧前端调用,语义跟新名一致)
         /// </summary>
-        public virtual async Task<Result> CheckBackupToolAsync(CancellationToken ct = default)
+        public virtual async Task<object> CheckBackupToolAsync(CancellationToken ct = default)
         {
             var db = AppGlobal.AppSettings.DbConfig;
 
@@ -360,7 +374,21 @@ namespace SB.Framework.Services
             }
             catch { /* 备份表不存在或异常时忽略 */ }
 
-            return Void;
+            return new
+            {
+                dbType = db.DbType,
+                dialect = _fsql.Ado.DataType.ToString(),
+                server = $"{db.Server}:{db.Port}",
+                database = db.Database,
+                dumpToolName = _backupTool.DumpToolName,
+                restoreToolName = _backupTool.RestoreToolName,
+                dumpToolAvailable = dumpAvailable,
+                restoreToolAvailable = restoreAvailable,
+                dumpToolVersion = dumpVersion,
+                available = dumpAvailable,
+                version = dumpVersion,
+                lastBackupTime,
+            };
         }
 
         /// <summary>
@@ -372,7 +400,7 @@ namespace SB.Framework.Services
         /// 数据库恢复会把 SB_DatabaseBackup 表本身回滚，因此这里不做
         /// 自动补全，而是显式呈现状态让用户决定。
         /// </summary>
-        public virtual Result GetList(string field = "", string order = "", int page = 1, int pageSize = 20)
+        public virtual PagedResult<object> GetList(string field = "", string order = "", int page = 1, int pageSize = 20)
         {
             // 1) 扫磁盘上现有的 zip 文件
             var diskByPath = ScanDiskFiles();
@@ -537,7 +565,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 执行数据库备份。按 DbConfig.DbType 走 IBackupTool 对应实现(MySQL=mysqldump / PG=pg_dump)。
         /// </summary>
-        public virtual async Task<Result> CreateBackupAsync(string createdBy, string? remark = null, CancellationToken ct = default)
+        public virtual async Task<object> CreateBackupAsync(string createdBy, string? remark = null, CancellationToken ct = default)
         {
             var db = AppGlobal.AppSettings.DbConfig;
             var timestamp = AppTime.Now.ToString("yyyyMMdd_HHmmss");
@@ -603,7 +631,16 @@ namespace SB.Framework.Services
                 _logger.LogInformation("数据库备份成功: {FileName}, 大小: {Size}bytes, 耗时: {Duration}ms, 操作人: {CreatedBy}",
                     zipFileName, fileInfo.Length, sw.ElapsedMilliseconds, createdBy);
 
-                return Void;
+                return new
+                {
+                    record.Id,
+                    record.FileName,
+                    record.FilePath,
+                    record.FileSize,
+                    record.Duration,
+                    record.CreatedBy,
+                    record.CreatedTime,
+                };
             }
             catch (Exception ex)
             {
@@ -660,7 +697,7 @@ namespace SB.Framework.Services
         /// 之所以需要：恢复是覆盖整库的高危操作，等到恢复那一刻才发现文件是坏的/方言不对，
         /// 此时自动安全备份已经跑完，用户白等一轮。提前校验能把问题挡在上传阶段。
         /// </summary>
-        public virtual async Task<Result> ValidateBackupFileAsync(int id, CancellationToken ct = default)
+        public virtual async Task<object> ValidateBackupFileAsync(int id, CancellationToken ct = default)
         {
             var entity = Select.Where(c => c.Id == id).First();
             if (entity == null) throw ApiException.BusinessRule("备份记录不存在");
@@ -693,7 +730,16 @@ namespace SB.Framework.Services
                     throw ApiException.BusinessRule($"备份是 {detected} 格式，当前数据库是 {_backupTool.Dialect}，不兼容");
 
                 var restoreToolOk = await _backupTool.CheckRestoreToolAsync(ct);
-                return Void;
+                return new
+                {
+                    id,
+                    fileName = entity.FileName,
+                    sqlSize = size,
+                    dialect = detected,
+                    restoreToolName = _backupTool.RestoreToolName,
+                    restoreToolAvailable = restoreToolOk,
+                    message = "校验通过，可以执行恢复",
+                };
             }
             catch (Exception ex)
             {
@@ -713,7 +759,7 @@ namespace SB.Framework.Services
         /// </summary>
         /// <param name="id">DB 记录 id；id == 0 表示按 filePath 走 disk_only 路径</param>
         /// <param name="filePath">磁盘文件相对路径（如 /storage/db/Saibo_xxx.zip），id == 0 时必填</param>
-        public virtual async Task<Result> RestoreAsync(int id, string operatorName, string? filePath = null, CancellationToken ct = default)
+        public virtual async Task<object> RestoreAsync(int id, string operatorName, string? filePath = null, CancellationToken ct = default)
         {
             string fileName;
             string fullPath;
@@ -747,11 +793,7 @@ namespace SB.Framework.Services
             var safetyTag = id > 0 ? $"#{id} {fileName}" : $"磁盘文件 {fileName}";
             var safety = await CreateBackupAsync($"{operatorName} (恢复前自动备份)",
                 $"恢复 {safetyTag} 之前的安全备份", ct);
-            if (safety.Code != 0)
-            {
-                _logger.LogError("恢复前自动备份失败，中止恢复");
-                throw ApiException.BusinessRule($"恢复前自动备份失败，已中止: {safety.Message}");
-            }
+            // CreateBackupAsync 失败会直接 throw ApiException，无需再判断 Code/Message
 
             // 3. 解压 zip 拿 sql 文件到临时目录
             var tempDir = Path.Combine(Path.GetTempPath(), $"sb_restore_{Guid.NewGuid():N}");
@@ -790,7 +832,13 @@ namespace SB.Framework.Services
                     "数据库恢复成功: 从备份 {Tag}，耗时 {Duration}ms，操作人 {Operator}",
                     safetyTag, sw.ElapsedMilliseconds, operatorName);
 
-                return Void;
+                return new
+                {
+                    duration = (int)sw.ElapsedMilliseconds,
+                    fromBackupId = id,
+                    fromFileName = fileName,
+                    safetyBackupMessage = "恢复前已自动备份当前数据库，可在备份记录中查看",
+                };
             }
             catch (Exception ex)
             {
@@ -809,15 +857,15 @@ namespace SB.Framework.Services
         /// - db_only: 只删 DB 记录（文件已不在）
         /// - disk_only: 只删磁盘文件（无记录），需要传 filePath
         /// </summary>
-        public override Result Del(int id) => DelInternal(id, null);
+        public override void Del(int id) => DelInternal(id, null);
 
         /// <summary>
         /// 带 filePath 的删除（兼容 disk_only 文件）
         /// </summary>
-        public virtual Result Del(int id, string? filePath)
+        public virtual void Del(int id, string? filePath)
             => DelInternal(id, filePath);
 
-        private Result DelInternal(int id, string? filePath)
+        private void DelInternal(int id, string? filePath)
         {
             string? targetPath = filePath;
 
@@ -849,7 +897,7 @@ namespace SB.Framework.Services
                 }
             }
 
-            return Void;
+            // 删除成功：http 204（无请求体）
         }
     }
 }

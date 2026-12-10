@@ -25,8 +25,9 @@ public class TestFlowController : ControllerBase
     /// amount ≥ 1000 转人工,否则自动通过。
     /// </summary>
     [HttpPost, AllowAnonymous]
-    public async Task<Result> RiskApproval([FromForm] decimal amount = 1500)
+    public async Task<object> RiskApproval([FromBody] RiskApprovalRequest request)
     {
+        var amount = request.Amount;
         var graph = JsonSerializer.Deserialize<FlowGraph>($$"""
             {
               "version": "1.0",
@@ -87,8 +88,9 @@ public class TestFlowController : ControllerBase
     /// wait 模拟发货耗时。模拟"从队列循环取单发货"的数据管道业务。
     /// </summary>
     [HttpPost, AllowAnonymous]
-    public async Task<Result> ShipPipeline([FromForm] int orderCount = 3)
+    public async Task<object> ShipPipeline([FromBody] ShipPipelineRequest request)
     {
+        var orderCount = request.OrderCount;
         var graph = JsonSerializer.Deserialize<FlowGraph>($$"""
             {
               "version": "1.0",
@@ -142,13 +144,35 @@ public class TestFlowController : ControllerBase
             $"最终 stock = 0(共发货 {orderCount} 件)");
     }
 
-    private async Task<Result> RunAsync(FlowGraph graph, List<ModuleDefinition> modules, string scene, string expect)
+    private async Task<object> RunAsync(FlowGraph graph, List<ModuleDefinition> modules, string scene, string expect)
     {
         var executor = new FlowExecutor(WebTestFlowNodes.AllBuiltins());
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var result = await executor.RunAsync(graph, modules);
         sw.Stop();
-        return 预期 {expect}";
+        // 成功直接返回类型化数据(不再套 {code,message,data} 信封;原 message 信息随响应体返回)
+        return new
+        {
+            Scene = scene,
+            ElapsedMs = sw.ElapsedMilliseconds,
+            Expect = expect,
+            FinalVariables = result.Variables,
+            Steps = result.Steps,
+        };
+    }
+
+    /// <summary>风控审批流请求体</summary>
+    public sealed record RiskApprovalRequest
+    {
+        /// <summary>订单金额(默认 1500,≥ 阈值转人工)</summary>
+        public decimal Amount { get; set; } = 1500m;
+    }
+
+    /// <summary>发货管道流请求体</summary>
+    public sealed record ShipPipelineRequest
+    {
+        /// <summary>发货单数(默认 3,即 loop 圈数)</summary>
+        public int OrderCount { get; set; } = 3;
     }
 }
 

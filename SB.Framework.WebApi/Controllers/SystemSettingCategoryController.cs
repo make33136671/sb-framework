@@ -1,12 +1,13 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using SB.Framework.WebApi.Extensions;
 using Microsoft.Extensions.Logging;
 using SB.Framework.Models;
 using SB.Framework.Services;
 
 namespace SB.Framework.WebApi.Controllers
 {
-    [ApiController, Authorize(AuthenticationSchemes = "JwtAdmin"), Route("[controller]/[action]")]
+    [ApiController, Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin), Route("[controller]/[action]")]
     public class SystemSettingCategoryController : Controller
     {
         private readonly ILogger<SystemSettingCategoryController> _logger;
@@ -24,7 +25,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 设置分类列表
         /// </summary>
         [HttpGet]
-        public PagedResult<object> List(string key = "", string name = "", string field = "", string order = "", int page = 1, int pageSize = 10)
+        public PagedResult<SystemSettingCategory> List(string key = "", string name = "", string field = "", string order = "", int page = 1, int pageSize = 10)
         {
             return _systemSettingCategoryService.GetList(key, name, field, order, page, pageSize);
         }

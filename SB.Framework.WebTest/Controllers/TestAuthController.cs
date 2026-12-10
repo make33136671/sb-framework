@@ -20,7 +20,7 @@ public class TestHomeController : ControllerBase
 
     /// <summary>框架与测试台元信息(验证配置绑定/Swagger/时区初始化)</summary>
     [HttpGet, AllowAnonymous]
-    public Result Info() => new
+    public object Info() => new
     {
         Product = AppGlobal.AppSettings?.ProductCn,
         ProductEn = AppGlobal.AppSettings?.ProductEn,
@@ -50,12 +50,12 @@ public class TestAuthController : ControllerBase
 
     /// <summary>登录(默认账号 admin/111111;连接触发 20 次/分钟会吃 429,本身就是限流测试点)</summary>
     [HttpPost, AllowAnonymous]
-    public Task<Result> Login([FromForm] string username, [FromForm] string password, [FromForm] string totpCode = "")
-        => _admin.LoginAsync(username, password, totpCode);
+    public Task<object> Login([FromBody] LoginRequest request)
+        => _admin.LoginAsync(request.Username, request.Password, request.TotpCode);
 
     /// <summary>受保护端点:无/错 token → 401;有效 token → 解析 Claims(验证 JwtAdmin 通道)</summary>
     [HttpGet, Authorize(AuthenticationSchemes = "JwtAdmin")]
-    public Result WhoAmI() => new
+    public object WhoAmI() => new
     {
         Username = User.FindFirst("Username")?.Value,
         Claims = User.Claims.Select(c => new { c.Type, c.Value }).ToList(),
@@ -66,7 +66,7 @@ public class TestAuthController : ControllerBase
     /// 带 JWT → admin;带 sk_ key → key:xxx;都不带 → anonymous。
     /// </summary>
     [HttpGet, AllowAnonymous]
-    public async Task<Result> ApiKeyProbe()
+    public async Task<object> ApiKeyProbe()
     {
         var http = _http.HttpContext!;
         string channel;
@@ -98,5 +98,16 @@ public class TestAuthController : ControllerBase
             Channel = channel,
             OperatorTag = operatorTag,
         };
+    }
+
+    /// <summary>登录请求体</summary>
+    public sealed record LoginRequest
+    {
+        /// <summary>用户名</summary>
+        public string Username { get; set; } = "";
+        /// <summary>密码</summary>
+        public string Password { get; set; } = "";
+        /// <summary>谷歌验证码(未绑定验证器时传空串)</summary>
+        public string TotpCode { get; set; } = "";
     }
 }

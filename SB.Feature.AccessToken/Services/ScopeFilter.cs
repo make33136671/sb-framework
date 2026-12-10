@@ -35,7 +35,7 @@ namespace SB.Feature.AccessToken.Services
                 // 未声明 [Scope]:受限 key 拒绝;密码登录 / FullAccess key 放行
                 if (keyCtx != null && !keyCtx.FullAccess)
                 {
-                    Deny(context, "该端点不对受限 API Key 开放");
+                    Deny("该端点不对受限 API Key 开放");
                     return;
                 }
                 await next();
@@ -45,7 +45,7 @@ namespace SB.Feature.AccessToken.Services
             // 声明了 [Scope] = API Key 专用端点
             if (keyCtx == null)
             {
-                Deny(context, "该端点需通过 API Key 访问");
+                Deny("该端点需通过 API Key 访问");
                 return;
             }
             if (keyCtx.FullAccess)
@@ -60,7 +60,7 @@ namespace SB.Feature.AccessToken.Services
             {
                 if (!keyCtx.HasScope(scope))
                 {
-                    Deny(context, $"缺少 scope 权限: {scope}");
+                    Deny($"缺少 scope 权限: {scope}");
                     return;
                 }
             }
@@ -72,7 +72,7 @@ namespace SB.Feature.AccessToken.Services
         /// 拒绝访问 —— 失败一律 <c>throw ApiException</c>,由全局异常中间件统一映射成 RFC 7807 ProblemDetails
         /// (<c>status=403</c>),本过滤器不再手写响应体。
         /// </summary>
-        private static void Deny(ActionExecutingContext context, string message)
+        private static void Deny(string message)
             => throw ApiException.Forbidden(message);
     }
 }

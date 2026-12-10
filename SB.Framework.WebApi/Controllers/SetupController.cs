@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SB.Framework.WebApi.Middleware;
 using SB.Framework.Core.Util;
 using SB.Framework.Models;
 using SB.Framework.Models.Dto;

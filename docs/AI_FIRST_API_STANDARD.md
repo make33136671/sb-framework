@@ -1,4 +1,12 @@
-# AI-First 通信标准（草案 v1）
+# ~~AI-First 通信标准（草案 v1）~~ —— **已作废，见 [API_STANDARD.md](./API_STANDARD.md)**
+
+> ⚠️ 本文仅为历史记录。其中的「`[FromForm]` 为默认载体」「`api.postForm`」等说法**全部失效**：
+> 重构后业务接口唯一载体是 JSON，`application/x-www-form-urlencoded` 已废除，
+> 权威规范见 [API_STANDARD.md](./API_STANDARD.md)，改造方案见 [API_REDESIGN_PLAN.md](./API_REDESIGN_PLAN.md)。
+> 勿再按本文编码。
+
+---
+
 
 > 目标：让 AI 写接口时**没有第二种可猜的写法**。判据不是「文档写清楚」，而是
 > **AI 写错就编译不过、或第一次请求就 4xx**，绝不允许静默半对半错。

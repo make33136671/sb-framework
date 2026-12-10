@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SB.Framework.Core.Attribute;
 using SB.Framework.Models;
 using SB.Framework.Services;
 
@@ -23,7 +24,7 @@ public class TestToolsController : ControllerBase
 
     /// <summary>随机中文名 / 生活服务备注名(派生项目常用)</summary>
     [HttpGet, AllowAnonymous]
-    public Result RandomNames([FromQuery] int count = 5)
+    public object RandomNames([FromQuery] int count = 5)
     {
         var c = Math.Clamp(count, 1, 50);
         return new
@@ -35,7 +36,7 @@ public class TestToolsController : ControllerBase
 
     /// <summary>AppTime 时区能力:存库用 UTC、业务用时区时间、时间戳互转</summary>
     [HttpGet, AllowAnonymous]
-    public Result Time()
+    public object Time()
     {
         var now = SB.Framework.Core.Util.AppTime.Now;
         var utc = SB.Framework.Core.Util.AppTime.UtcNow;
@@ -53,7 +54,8 @@ public class TestToolsController : ControllerBase
 
     /// <summary>电子表格解析:上传 xlsx/xls/csv,返回每个 sheet 的行列内容</summary>
     [HttpPost, AllowAnonymous]
-    public Result ParseExcel(IFormFile file)
+    [AllowMultipart("电子表格解析:二进制文件只能随 multipart/form-data 传输")]
+    public object ParseExcel([FromForm] IFormFile file)
     {
         if (file == null || file.Length == 0) throw ApiException.BusinessRule("请选择文件");
         using var stream = file.OpenReadStream();
@@ -62,6 +64,6 @@ public class TestToolsController : ControllerBase
         {
             s.Name,
             Rows = s.Rows,
-        });
+        }).ToList();
     }
 }
