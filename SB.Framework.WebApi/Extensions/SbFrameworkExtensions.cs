@@ -184,6 +184,8 @@ public static class SbFrameworkExtensions
         }
 
         builder.Services.AddCorsPolicy(configuration);
+        // 反向代理头信任策略（X-Forwarded-Host / Port / Proto），修「访问链接丢端口」
+        builder.Services.AddForwardedHeaders(configuration);
         builder.Services.AddSwaggerDoc();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddRazorPages();
@@ -229,6 +231,10 @@ public static class SbFrameworkExtensions
         bool isInstalled = File.Exists(Path.Combine(
             app.Environment.ContentRootPath, "installed.lock"));
         var smoke = IsSmokeTest;
+
+        // 必须最靠前：让后续所有环节（鉴权、日志、URL 拼接）看到的 Scheme/Host/IP
+        // 都是外部客户端视角。信任范围由 AppSettings:ForwardedHeaders 限定，防伪造。
+        app.UseForwardedHeadersSetup();
 
         if (!app.Environment.IsDevelopment())
         {

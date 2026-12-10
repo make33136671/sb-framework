@@ -1,4 +1,4 @@
-﻿namespace SB.Framework.Core
+namespace SB.Framework.Core
 {
     public static class AppGlobal
     {
@@ -39,6 +39,26 @@
         /// 启用Debug模式
         /// </summary>
         public bool Debug { get; set; } = false;
+
+        /// <summary>
+        /// 【权威】对外访问根地址，如 <c>http://192.168.2.110:9200</c> 或 <c>https://admin.example.com</c>。
+        /// 配了就直接用它拼绝对 URL（静态资源 / 上传回调 / 分享链接），<b>不再做任何 header 解析</b>；
+        /// 留空则走 X-Forwarded-* 头解析（见 <c>ForwardedHeadersSetup</c>）。
+        /// 这是修「访问链接丢端口」的声明式优先入口（docs/API_REDESIGN_PLAN.md §4.2）。
+        /// </summary>
+        public string ServerUrl { get; set; } = "";
+
+        /// <summary>
+        /// 反向代理头信任配置（X-Forwarded-*）。
+        /// </summary>
+        public ForwardedHeadersConfig ForwardedHeaders { get; set; } = new();
+
+        /// <summary>
+        /// 开发调试万能 Key（docs/API_REDESIGN_PLAN.md §5）。
+        /// 空字符串 = 关闭（默认）。非空时，请求头带 <c>X-Dev-Key: &lt;值&gt;</c> 即直接获得超管身份，
+        /// 旁路 JWT / 限流。仅在 <c>ASPNETCORE_ENVIRONMENT != Production</c> 下生效（双保险）。
+        /// </summary>
+        public string DevAccessKey { get; set; } = "";
 
         /// <summary>
         /// 500 unhandled exception 时,响应体是否包含 ex.Message(只 message,不带堆栈)。
@@ -135,6 +155,28 @@
         /// 部署配置
         /// </summary>
         public DeployConfig DeployConfig { get; set; } = new();
+    }
+
+    /// <summary>
+    /// 反向代理头信任配置
+    /// </summary>
+    public class ForwardedHeadersConfig
+    {
+        /// <summary>
+        /// 信任的代理 IP 列表（如容器内 nginx 网关）。空 = 采用 ASP.NET Core 默认（仅环回地址）。
+        /// </summary>
+        public List<string> KnownProxies { get; set; } = new();
+
+        /// <summary>
+        /// 信任的代理网段（CIDR，如 "172.16.0.0/12"）。空 = 不额外添加。
+        /// </summary>
+        public List<string> KnownNetworks { get; set; } = new();
+
+        /// <summary>
+        /// 最多信任几跳代理（默认 1：客户端 → nginx → 应用）。
+        /// CDN → nginx → 应用 的链路需要设为 2。
+        /// </summary>
+        public int ForwardLimit { get; set; } = 1;
     }
 
     public class WebHost
