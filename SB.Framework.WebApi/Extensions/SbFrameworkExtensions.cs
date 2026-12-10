@@ -231,15 +231,13 @@ public static class SbFrameworkExtensions
         var mvc = builder.Services.AddControllersWithViews(options =>
         {
             options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
-            // 【安全兜底，必须保留】全站默认「需要认证」。
-            // 背景：框架历史上从未调用 UseAuthentication/UseAuthorization 的正确组合，
-            // 接口实际上并不可控；加上 FallbackPolicy 后，任何忘记标 [Authorize] 的新接口
-            // 默认也是「必须登录」，再由 [AllowAnonymous] 显式开放（安装向导 / 登录接口）。
-            options.Filters.Add(new Microsoft.AspNetCore.Mvc.Authorization.AuthorizeFilter(
-                new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder(
-                        AuthSchemes.JwtAdmin, AuthSchemes.JwtApp)
-                    .RequireAuthenticatedUser()
-                    .Build()));
+            // ⚠️ 不要在这里加全局 AuthorizeFilter。
+            // 实测：全局 AuthorizeFilter 会给每个 action 额外注入一条「空 policy」的
+            // AuthorizeAttribute，端点元数据里就有两条（policy=JwtAdmin 与 policy=空），
+            // 两条合并后反而会冲掉控制器上真正的策略。
+            // 全站「默认需要认证」由这两层保证（见 UseSbFramework）：
+            //   · RequireAuthenticationMiddleware：对 /admin、/api 前缀硬判，未认证直接 401
+            //   · MapControllers().RequireAuthorization(AnyJwtPolicy)：端点级授权元数据
             // RESTful 路由分层（docs/API_REDESIGN_PLAN.md §1）：路径直接写在各控制器上
             // （[Route("admin/member")] + [HttpGet("list")]），不再依赖运行时约定。
             // 踩坑：IApplicationModelConvention 要到 Adapters 阶段才执行，而 [ApiController]
@@ -322,7 +320,12 @@ public static class SbFrameworkExtensions
             app.UseMiddleware<ApiKeyMiddleware>();
 
         // 必须先 UseAuthentication 再 UseAuthorization：少了这一句，[Authorize] 永远拿不到
-        app.UseAuthentication();
+        // 已认证身份。⚠️ 只在已安装时挂：未安装模式下 JwtSetup 没跑（AddJwtAuthentication
+        // 只在 isInstalled 分支里调用），此时没有任何认证处理器，
+        // UseAuthentication 会抛「No authentication handlers are registered」把首请求打成 500。
+        // 未安装时只有安装向导在跑，本来也不需要认证。
+        if (isInstalled)
+            app.UseAuthentication();
 
         // 开发万能 Key（X-Dev-Key → 超管身份）。默认关闭：配置为空或 Production 环境时完全无效。
         // 必须放在 UseAuthentication 之后：认证中间件在成功认证时会重写 context.User，
@@ -351,11 +354,15 @@ public static class SbFrameworkExtensions
         }
 
         if (isInstalled) app.MapHealthChecks("/health");
+
         // 第二层授权保险：给所有控制器端点打上「需认证」元数据。
         // 第一层是 RequireAuthenticationMiddleware（对 /admin、/api 前缀硬判 401）。
-        // 两层都保留：中间件负责「一定拦得住」，端点元数据让 MVC 的 AuthorizeFilter
-        // 与 Swagger/OpenAPI 也能正确看到安全要求。
-        app.MapControllers().RequireAuthorization(SbFrameworkExtensions.AnyJwtPolicy);
+        // ⚠️ 只在已安装时挂：未安装模式下 JwtSetup 没跑、没有任何认证处理器，
+        // 授权中间件一旦要认证就抛「No authentication handlers are registered」，首请求直接 500。
+        if (isInstalled)
+            app.MapControllers().RequireAuthorization(SbFrameworkExtensions.AnyJwtPolicy);
+        else
+            app.MapControllers();   // 未安装：只有安装向导，无需认证元数据
         app.MapControllerRoute(
             name: "default",
             pattern: "{controller=Home}/{action=DownloadApp}/{id?}");

@@ -6,6 +6,7 @@ using SB.Framework.Core.Expand;
 using SB.Framework.Core.Util;
 using SB.Framework.Models;
 using SB.Framework.WebApi.Extensions;
+using System.Reflection;
 
 namespace SB.Framework.WebApi.Middleware;
 
@@ -52,8 +53,21 @@ public sealed class RequireAuthenticationMiddleware
             return;
         }
 
-        // 显式开放的端点：登录接口 / 安装向导 / 上传回调等
-        if (context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() != null)
+        // 没有任何端点匹配（路径写错 / 不存在的接口）→ 不拦，让路由返回 404。
+        // 否则会被误报成 401「未登录」，排查方向完全跑偏（本项目重构期已经踩过一次）。
+        if (context.GetEndpoint() == null)
+        {
+            await _next(context);
+            return;
+        }
+
+        // 显式开放的端点：登录接口 / 安装向导 / 上传回调等。
+        // 两条路都要判：
+        //   ① 端点元数据（MapControllers 之后由 MVC 写入）
+        //   ② ActionDescriptor 上的 AllowAnonymous 特性 —— 某些装配顺序下端点元数据
+        //      里拿不到 [AllowAnonymous]（实测管理员登录被误拦成 401），特性是权威来源。
+        if (IsAllowAnonymous(context))
+
         {
             await _next(context);
             return;
@@ -67,22 +81,51 @@ public sealed class RequireAuthenticationMiddleware
         }
 
         // 兜底：再问一次认证服务（覆盖「认证中间件没跑」的部署情况，
-        // 例如派生项目自行拼装管线时漏了 UseAuthentication）
-        var result = await context.AuthenticateAsync(AuthSchemes.JwtAdmin);
-        if (!result.Succeeded)
-            result = await context.AuthenticateAsync(AuthSchemes.JwtApp);
-        if (result.Succeeded && result.Principal != null)
+        // 例如派生项目自行拼装管线时漏了 UseAuthentication）。
+        // ⚠️ 未安装模式下 JwtSetup 根本没注册（AddJwtAuthentication 只在 isInstalled 时调用），
+        // 此时 AuthenticateAsync 会抛「No authentication handlers are registered」——
+        // 必须先在 IAuthenticationSchemeProvider 里确认方案存在，否则第一次请求就 500。
+        var schemeProvider = context.RequestServices.GetService<IAuthenticationSchemeProvider>();
+        var hasJwtScheme = schemeProvider != null
+                           && (await schemeProvider.GetSchemeAsync(AuthSchemes.JwtAdmin) != null
+                               || await schemeProvider.GetSchemeAsync(AuthSchemes.JwtApp) != null);
+
+        if (hasJwtScheme)
         {
-            context.User = result.Principal;
-            await _next(context);
-            return;
+            var result = await context.AuthenticateAsync(AuthSchemes.JwtAdmin);
+            if (!result.Succeeded)
+                result = await context.AuthenticateAsync(AuthSchemes.JwtApp);
+            if (result.Succeeded && result.Principal != null)
+            {
+                context.User = result.Principal;
+                await _next(context);
+                return;
+            }
         }
 
         _logger.LogWarning("拒绝匿名访问受保护接口：{Method} {Path}", context.Request.Method, path);
         await WriteUnauthorizedAsync(context);
     }
 
+    /// <summary>端点是否显式允许匿名（特性优先，其次端点元数据）</summary>
+    private static bool IsAllowAnonymous(HttpContext context)
+    {
+        var endpoint = context.GetEndpoint();
+        if (endpoint?.Metadata.GetMetadata<IAllowAnonymous>() != null)
+            return true;
+
+        // 控制器 / action 上的 [AllowAnonymous]：从 ActionDescriptor 读，
+        // 不受端点元数据装配顺序影响。
+        var descriptor = endpoint?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>();
+        if (descriptor == null)
+            return false;
+
+        return descriptor.MethodInfo.GetCustomAttributes(typeof(IAllowAnonymous), inherit: true).Length > 0
+               || descriptor.ControllerTypeInfo.GetCustomAttributes(typeof(IAllowAnonymous), inherit: true).Length > 0;
+    }
+
     private static bool IsProtectedPath(string path)
+
         => ProtectedPrefixes.Any(p =>
             path.Equals(p, StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith(p + "/", StringComparison.OrdinalIgnoreCase));

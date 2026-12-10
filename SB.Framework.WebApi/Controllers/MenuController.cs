@@ -33,7 +33,7 @@ public class MenuController : Controller
     /// <summary>
     /// 获取当前登录的管理员的权限菜单
     /// </summary>
-    [HttpGet(Name = "All")]
+    [HttpGet("all")]
     public object All() => _adminService.MenuAll();
 
 

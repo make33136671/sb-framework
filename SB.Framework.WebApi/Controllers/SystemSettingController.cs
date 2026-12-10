@@ -38,7 +38,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 系统设置列表
         /// </summary>
 
-        [HttpGet(Name = "SystemSettingCategoryWithSettingList")]
+        [HttpGet("getcategorywithsettinglist")]
         public PagedResult<object> GetCategoryWithSettingList(int? categoryId = null, string field = "", string order = "", int page = 1, int pageSize = 10)
         {
             return _systemSettingService.GetCategoryWithSettingList(categoryId, field, order, page, pageSize);
@@ -47,7 +47,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 查询系统设置
         /// </summary>
-        [HttpGet(Name = "SystemSettingQuerySystemSetting")]
+        [HttpGet("querysystemsetting")]
         public PagedResult<object> QuerySystemSetting(string key) => _systemSettingService.QuerySystemSetting(key);
 
         /// <summary>
@@ -66,7 +66,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 添加系统设置
         /// </summary>
-        [HttpPost(Name = "SystemSettingAdd")]
+        [HttpPost("add")]
         public SystemSetting Add([FromBody] SystemSetting systemSetting)
         {
             return _systemSettingService.Create(systemSetting);
@@ -85,7 +85,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 批量保存系统设置，返回保存后的设置项列表。
         /// 请求体是真正的 JSON 数组：<c>{ "settings": [ { ... }, { ... } ] }</c>。
         /// </summary>
-        [HttpPost(Name = "SystemSettingSaveList")]
+        [HttpPost("savelist")]
         public List<SystemSetting> SaveList([FromBody] SaveSystemSettingListRequest request)
         {
             if (request.Settings == null || request.Settings.Count == 0)
@@ -99,7 +99,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 删除系统设置（纯命令，无响应体）
         /// </summary>
-        [HttpPost(Name = "SystemSettingDel")]
+        [HttpPost("del")]
         public void Del([FromQuery] int id)
         {
             _systemSettingService.Del(id);
@@ -108,7 +108,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 系统设置详细信息
         /// </summary>
-        [HttpGet(Name = "SystemSettingDetail")]
+        [HttpGet("detail")]
         public SystemSetting Detail(int id)
         {
             return _systemSettingService.Detail(id);

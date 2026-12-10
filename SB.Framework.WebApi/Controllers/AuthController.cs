@@ -40,14 +40,14 @@ public class AuthController : Controller
     /// <summary>
     /// 登录管理系统。请求体：<c>{ "username": "...", "password": "...", "totpCode": "..." }</c>
     /// </summary>
-    [HttpPost(Name = "Login"), AllowAnonymous, EnableRateLimiting("login")]
+    [HttpPost("login"), AllowAnonymous, EnableRateLimiting("login")]
     public async Task<object> Login([FromBody] LoginRequest request)
         => await _adminService.LoginAsync(request.Username, request.Password, request.TotpCode);
 
     /// <summary>
     /// 获取当前登录的管理员信息
     /// </summary>
-    [HttpGet(Name = "GetInfo")]
+    [HttpGet("getinfo")]
     public async Task<object> GetInfo() => await _adminService.GetInfoAsync();
 
     /// <summary>
