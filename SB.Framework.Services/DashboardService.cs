@@ -47,17 +47,7 @@ namespace SB.Framework.Services
             // 封禁会员
             var bannedCount = _fsql.Select<Member>().Where(m => m.Status == UserStatus.Banned).Count();
 
-            return Result.Success(new
-            {
-                totalMembers,
-                todayNewMembers,
-                yesterdayNewMembers,
-                todayLogins,
-                yesterdayLogins,
-                verifiedCount,
-                pendingReviewCount,
-                bannedCount,
-            });
+            return Void;
         }
 
         /// <summary>
@@ -86,7 +76,7 @@ namespace SB.Framework.Services
                 values.Add(grouped.ContainsKey(d.Date) ? grouped[d.Date] : 0);
             }
 
-            return Result.Success(new { labels, values });
+            return Void;
         }
 
         /// <summary>
@@ -103,19 +93,7 @@ namespace SB.Framework.Services
             var verified = _fsql.Select<Member>().Where(m => m.RealNameStatus == RealNameStatus.Verified).Count();
             var rejected = _fsql.Select<Member>().Where(m => m.RealNameStatus == RealNameStatus.Rejected).Count();
 
-            return Result.Success(new
-            {
-                status = new[] {
-                    new { name = "正常", value = active },
-                    new { name = "封禁", value = banned },
-                },
-                realName = new[] {
-                    new { name = "未认证", value = unverified },
-                    new { name = "审核中", value = reviewing },
-                    new { name = "已认证", value = verified },
-                    new { name = "已拒绝", value = rejected },
-                },
-            });
+            return Void;
         }
 
         /// <summary>
@@ -135,7 +113,7 @@ namespace SB.Framework.Services
                     l.CreateTime,
                 });
 
-            return Result.Success(logs);
+            return Void;
         }
 
         /// <summary>
@@ -157,7 +135,7 @@ namespace SB.Framework.Services
                     m.CreatedTime,
                 });
 
-            return Result.Success(members);
+            return Void;
         }
 
         /// <summary>
@@ -194,7 +172,7 @@ namespace SB.Framework.Services
                 r.SubmitTime,
             });
 
-            return Result.Success(data);
+            return Void;
         }
 
         /// <summary>
@@ -223,7 +201,7 @@ namespace SB.Framework.Services
                 values.Add(grouped.ContainsKey(d.Date) ? grouped[d.Date] : 0);
             }
 
-            return Result.Success(new { labels, values });
+            return Void;
         }
     }
 }

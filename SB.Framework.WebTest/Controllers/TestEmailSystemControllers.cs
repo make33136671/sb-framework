@@ -34,16 +34,16 @@ public class TestEmailController : ControllerBase
             .Where(t => t.Code == "RegisterVerify" && t.IsActive)
             .First();
         if (template == null)
-            return Result.Fail("未找到激活的 RegisterVerify 模板(可在 admin 前端 → 邮件模板里录入)");
+            throw ApiException.BusinessRule("未找到激活的 RegisterVerify 模板(可在 admin 前端 → 邮件模板里录入)");
 
         var body = parameters.Aggregate(template.Body,
             (acc, kv) => acc.Replace($"{{{{{kv.Key}}}}}", kv.Value));
-        return Result.Success("渲染成功(未发送)", new
+        return new
         {
             template.Subject,
             Raw = template.Body,
             Rendered = body,
-        });
+        };
     }
 
     /// <summary>真实发送(依赖 SMTP 配置;结果落 EmailLog 表)</summary>
@@ -76,7 +76,7 @@ public class TestSystemController : ControllerBase
 
     /// <summary>Feature 插件体系:发现/启用/禁用全清单(黑名单关掉某插件后这里同步变化)</summary>
     [HttpGet, AllowAnonymous]
-    public Result Features() => Result.Success("ok", new
+    public Result Features() => new
     {
         AllScanAssemblies = FeatureRuntime.Catalog?.AllScanAssemblies
             .Select(a => a.GetName().Name).ToList(),
@@ -87,7 +87,7 @@ public class TestSystemController : ControllerBase
             f.DisabledReason,
             Assembly = f.Assembly?.GetName().Name,
         }),
-    });
+    };
 
     /// <summary>数据库连通 + 核心表计数(验证 FreeSql 装配与迁移结果)</summary>
     [HttpGet, AllowAnonymous]
@@ -100,7 +100,7 @@ public class TestSystemController : ControllerBase
             TestOrder = _fsql.Select<TestOrder>().Count(),
             BackgroundTaskLog = _fsql.Select<BackgroundTaskLog>().Count(),
         };
-        return Result.Success("数据库连通正常", counts);
+        return counts;
     }
 
     /// <summary>最近登录日志(验证登录审计链路)</summary>
@@ -108,6 +108,6 @@ public class TestSystemController : ControllerBase
     public Result LoginLogs(int pageSize = 10)
     {
         var logs = _fsql.Select<LoginLog>().OrderByDescending(l => l.Id).Take(pageSize).ToList();
-        return Result.Page(logs, logs.Count);
+        return PagedResult<object>.From(logs, logs.Count);
     }
 }

@@ -88,29 +88,7 @@ public class AppController : Controller
             catch { }
         }
 
-        return Result.Success(new
-        {
-            version,
-            environment = _env.EnvironmentName,
-            startTime = _startTime.ToString("yyyy-MM-dd HH:mm:ss"),
-            uptime = (AppTime.Now - _startTime).ToString(@"d\.hh\:mm\:ss"),
-            machineName = Environment.MachineName,
-            dotnetVersion = Environment.Version.ToString(),
-            buildTime,
-            timeZone = AppTime.Zone.Id,
-            serverTime = AppTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-            installPath = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar),
-            // 进程资源
-            processId = proc.Id,
-            threadCount = proc.Threads.Count,
-            workingSetMb,
-            privateMemoryMb,
-            gcTotalMb,
-            processorCount = Environment.ProcessorCount,
-            osVersion = Environment.OSVersion.VersionString,
-            // 当前 listen 地址
-            listeningUrls = urls,
-        });
+        return Void;
     }
 
     /// <summary>
@@ -123,7 +101,7 @@ public class AppController : Controller
         _logger.LogWarning("Application restart triggered by {Username}", username);
 
         AppShutdownHelper.GracefulStop(_appLifetime);
-        return Result.Success("程序即将重启");
+        return Void;
     }
 
     /// <summary>
@@ -136,9 +114,9 @@ public class AppController : Controller
     public async Task<Result> UploadApi(IFormFile file, [FromForm] bool keepConfig = true)
     {
         if (file == null || file.Length == 0)
-            return Result.Fail("请选择文件");
+            throw ApiException.BusinessRule("请选择文件");
         if (!file.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-            return Result.Fail("仅支持 zip 文件");
+            throw ApiException.BusinessRule("仅支持 zip 文件");
 
         var username = HttpContext.User.Username() ?? "unknown";
         using var stream = file.OpenReadStream();
@@ -335,11 +313,11 @@ public class AppController : Controller
         [FromForm] bool keepLock = true)
     {
         if (string.IsNullOrWhiteSpace(filePath))
-            return Result.Fail("文件路径不能为空");
+            throw ApiException.BusinessRule("文件路径不能为空");
 
         var fullPath = ResolveUploadedFile(filePath);
         if (!System.IO.File.Exists(fullPath))
-            return Result.Fail("文件不存在");
+            throw ApiException.BusinessRule("文件不存在");
 
         var username = HttpContext.User.Username() ?? "unknown";
         var displayName = string.IsNullOrWhiteSpace(fileName) ? Path.GetFileName(fullPath) : fileName;
@@ -385,13 +363,7 @@ public class AppController : Controller
             uncategorized = Math.Max(0, ik - categorized);
         }
 
-        return Result.Success(new
-        {
-            provider = _cacheService.ProviderName,
-            stats,
-            categories,
-            uncategorized,
-        });
+        return Void;
     }
 
     /// <summary>
@@ -403,7 +375,7 @@ public class AppController : Controller
         var username = HttpContext.User.Username();
         _cacheService.ClearAll();
         _logger.LogWarning("All cache cleared by {Username}", username);
-        return Result.Success("所有缓存已清空");
+        return Void;
     }
 
     /// <summary>
@@ -413,7 +385,7 @@ public class AppController : Controller
     public Result ClearCacheByPrefix([FromForm] string prefix)
     {
         if (string.IsNullOrEmpty(prefix))
-            return Result.Fail("请指定缓存前缀");
+            throw ApiException.BusinessRule("请指定缓存前缀");
 
         var category = CacheCategories.FirstOrDefault(c => c.Prefix == prefix);
         var username = HttpContext.User.Username();
@@ -422,7 +394,7 @@ public class AppController : Controller
         _logger.LogWarning("Cache with prefix '{Prefix}' cleared by {Username}", prefix, username);
 
         var name = category.Name ?? prefix;
-        return Result.Success($"{name}缓存已清空");
+        return Void;
     }
 
     // ==================== 部署管理 ====================
@@ -485,13 +457,13 @@ public class AppController : Controller
     public Result PreviewDeploy(string target, string filePath, string? fileName = null)
     {
         if (string.IsNullOrWhiteSpace(target))
-            return Result.Fail("请指定部署目标");
+            throw ApiException.BusinessRule("请指定部署目标");
         if (string.IsNullOrWhiteSpace(filePath))
-            return Result.Fail("文件路径不能为空");
+            throw ApiException.BusinessRule("文件路径不能为空");
 
         var fullPath = ResolveUploadedFile(filePath);
         if (!System.IO.File.Exists(fullPath))
-            return Result.Fail("文件不存在");
+            throw ApiException.BusinessRule("文件不存在");
 
         string targetName;
         string targetPath;
@@ -505,7 +477,7 @@ public class AppController : Controller
             var project = AppGlobal.AppSettings?.DeployConfig?.Projects?
                 .FirstOrDefault(p => string.Equals(p.Key, target, StringComparison.OrdinalIgnoreCase));
             if (project == null)
-                return Result.Fail($"未找到项目配置: {target}");
+                throw ApiException.BusinessRule($"未找到项目配置: {target}");
             targetName = project.Name;
             targetPath = project.Path;
         }
@@ -513,19 +485,7 @@ public class AppController : Controller
         var fi = new FileInfo(fullPath);
         var (valid, error, entries) = InspectZip(fullPath, target);
 
-        return Result.Success(new
-        {
-            valid,
-            error,
-            target,
-            targetName,
-            targetPath,
-            requiredMarker = GetRequiredMarker(target),
-            // 优先用前端传过来的原始文件名，回退到合并后的哈希名（非空校验）
-            fileName = string.IsNullOrWhiteSpace(fileName) ? fi.Name : fileName,
-            fileSize = fi.Length,
-            entries,
-        });
+        return Void;
     }
 
     /// <summary>
@@ -535,7 +495,7 @@ public class AppController : Controller
     public Result CancelUpload([FromForm] string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
-            return Result.Fail("文件路径不能为空");
+            throw ApiException.BusinessRule("文件路径不能为空");
 
         var fullPath = ResolveUploadedFile(filePath);
         try
@@ -547,7 +507,7 @@ public class AppController : Controller
         {
             _logger.LogWarning(ex, "Failed to delete cancelled upload {Path}", fullPath);
         }
-        return Result.Success("已取消");
+        return Void;
     }
 
     /// <summary>
@@ -557,7 +517,7 @@ public class AppController : Controller
     public Result DeployTargets()
     {
         var projects = AppGlobal.AppSettings?.DeployConfig?.Projects ?? new List<DeployProject>();
-        return Result.Success(projects);
+        return Void;
     }
 
     /// <summary>
@@ -571,16 +531,16 @@ public class AppController : Controller
     public async Task<Result> UploadProject([FromForm] string key, IFormFile file)
     {
         if (string.IsNullOrEmpty(key))
-            return Result.Fail("请指定项目标识");
+            throw ApiException.BusinessRule("请指定项目标识");
         if (file == null || file.Length == 0)
-            return Result.Fail("请选择文件");
+            throw ApiException.BusinessRule("请选择文件");
         if (!file.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-            return Result.Fail("仅支持 zip 文件");
+            throw ApiException.BusinessRule("仅支持 zip 文件");
 
         var project = AppGlobal.AppSettings?.DeployConfig?.Projects?
             .FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase));
         if (project == null)
-            return Result.Fail($"未找到项目配置: {key}");
+            throw ApiException.BusinessRule($"未找到项目配置: {key}");
 
         var username = HttpContext.User.Username() ?? "unknown";
         using var stream = file.OpenReadStream();
@@ -597,18 +557,18 @@ public class AppController : Controller
     public async Task<Result> DeployProjectByPath([FromForm] string key, [FromForm] string filePath, [FromForm] string fileName, [FromForm] long fileSize)
     {
         if (string.IsNullOrWhiteSpace(key))
-            return Result.Fail("请指定项目标识");
+            throw ApiException.BusinessRule("请指定项目标识");
         if (string.IsNullOrWhiteSpace(filePath))
-            return Result.Fail("文件路径不能为空");
+            throw ApiException.BusinessRule("文件路径不能为空");
 
         var fullPath = ResolveUploadedFile(filePath);
         if (!System.IO.File.Exists(fullPath))
-            return Result.Fail("文件不存在");
+            throw ApiException.BusinessRule("文件不存在");
 
         var project = AppGlobal.AppSettings?.DeployConfig?.Projects?
             .FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase));
         if (project == null)
-            return Result.Fail($"未找到项目配置: {key}");
+            throw ApiException.BusinessRule($"未找到项目配置: {key}");
 
         var username = HttpContext.User.Username() ?? "unknown";
         var displayName = string.IsNullOrWhiteSpace(fileName) ? Path.GetFileName(fullPath) : fileName;
@@ -630,11 +590,11 @@ public class AppController : Controller
     public async Task<Result> Upload([FromForm] string target, IFormFile file)
     {
         if (string.IsNullOrEmpty(target))
-            return Result.Fail("请指定 target(api 或项目 key)");
+            throw ApiException.BusinessRule("请指定 target(api 或项目 key)");
         if (file == null || file.Length == 0)
-            return Result.Fail("请选择文件");
+            throw ApiException.BusinessRule("请选择文件");
         if (!file.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-            return Result.Fail("仅支持 zip 文件");
+            throw ApiException.BusinessRule("仅支持 zip 文件");
 
         string targetName;
         if (string.Equals(target, "api", StringComparison.OrdinalIgnoreCase))
@@ -646,7 +606,7 @@ public class AppController : Controller
             var project = AppGlobal.AppSettings?.DeployConfig?.Projects?
                 .FirstOrDefault(p => string.Equals(p.Key, target, StringComparison.OrdinalIgnoreCase));
             if (project == null)
-                return Result.Fail($"未找到项目配置: {target}");
+                throw ApiException.BusinessRule($"未找到项目配置: {target}");
             targetName = project.Name;
         }
 
@@ -654,16 +614,7 @@ public class AppController : Controller
         using var stream = file.OpenReadStream();
         var job = await _deployJobService.CreateFromStream(target, targetName, stream, file.FileName, file.Length, username);
 
-        return Result.Success(new
-        {
-            jobId = job.Id,
-            uploadId = job.Id,  // 向后兼容旧前端字段名
-            target = job.Target,
-            targetName = job.TargetName,
-            fileName = job.FileName,
-            fileSize = job.FileSize,
-            status = job.Status,
-        });
+        return Void;
     }
 
     /// <summary>
@@ -681,11 +632,11 @@ public class AppController : Controller
         var jobId = uploadId;  // 字段名向后兼容
         var job = await _deployJobService.Select.Where(r => r.Id == jobId).FirstAsync();
         if (job == null)
-            return Result.Fail("部署作业不存在");
+            throw ApiException.BusinessRule("部署作业不存在");
 
         var fullPath = _deployJobService.GetFullPath(job);
         if (!System.IO.File.Exists(fullPath))
-            return Result.Fail("上传文件已不存在,请重新上传");
+throw ApiException.BusinessRule("上传文件已不存在");
 
         return await DeployByJob(job, keepConfig: keepConfig, clearCache: clearCache, keepLock: keepLock);
     }
@@ -701,7 +652,7 @@ public class AppController : Controller
         if (string.Equals(status, "Pending", StringComparison.OrdinalIgnoreCase))
             status = DeployJobStatus.Uploaded;
         var data = await _deployJobService.GetJobs(target, status, page, pageSize);
-        return Result.Success(data);
+        return Void;
     }
 
     /// <summary>部署作业列表(新名,等同 UploadRecords)</summary>
@@ -709,7 +660,7 @@ public class AppController : Controller
     public async Task<Result> DeployJobs(string? target = null, string? status = null, int page = 1, int pageSize = 20)
     {
         var data = await _deployJobService.GetJobs(target, status, page, pageSize);
-        return Result.Success(data);
+        return Void;
     }
 
     /// <summary>
@@ -726,14 +677,14 @@ public class AppController : Controller
         if (!System.IO.File.Exists(fullPath))
         {
             await _deployJobService.MarkFailed(job.Id, "上传文件已不存在");
-            return Result.Fail("上传文件已不存在,请重新上传");
+throw ApiException.BusinessRule("上传文件已不存在");
         }
 
         var (valid, error, _) = InspectZip(fullPath, job.Target);
         if (!valid)
         {
             await _deployJobService.MarkFailed(job.Id, error ?? "zip 校验失败");
-            return Result.Fail(error ?? "zip 文件校验失败");
+            throw ApiException.BusinessRule(error ?? "zip 文件校验失败");
         }
 
         var username = job.UploadedBy;
@@ -756,7 +707,7 @@ public class AppController : Controller
                     {
                         await _deployJobService.MarkFailed(job.Id, $"预检未通过(已拦截,线上未改动): {smokeMsg}");
                         _logger.LogError("Deploy pre-flight smoke test FAILED (jobId={Id}): {Msg}", job.Id, smokeMsg);
-                        return Result.Fail($"预检未通过,已拦截部署(线上保持原样): {smokeMsg}");
+                        throw ApiException.BusinessRule($"预检未通过);
                     }
                     _logger.LogWarning("Deploy pre-flight smoke test PASSED (jobId={Id})", job.Id);
                 }
@@ -784,7 +735,7 @@ public class AppController : Controller
                 catch (Exception ex) { _logger.LogWarning(ex, "写 .deploying 标记失败(看门狗回滚不受影响,仅少一个信号)"); }
 
                 AppShutdownHelper.GracefulStop(_appLifetime);
-                return Result.Success(clearCache ? "程序包已更新+缓存已清空,即将重启" : "程序包已更新,即将重启");
+                return 即将重启" : "程序包已更新;
             }
             else
             {
@@ -793,12 +744,12 @@ public class AppController : Controller
                 if (project == null)
                 {
                     await _deployJobService.MarkFailed(job.Id, $"未找到项目配置: {job.Target}");
-                    return Result.Fail($"未找到项目配置: {job.Target}");
+                    throw ApiException.BusinessRule($"未找到项目配置: {job.Target}");
                 }
                 if (!Directory.Exists(project.Path))
                 {
                     await _deployJobService.MarkFailed(job.Id, $"目标目录不存在: {project.Path}");
-                    return Result.Fail($"目标目录不存在: {project.Path}");
+                    throw ApiException.BusinessRule($"目标目录不存在: {project.Path}");
                 }
 
                 var dirInfo = new DirectoryInfo(project.Path);
@@ -818,14 +769,14 @@ public class AppController : Controller
                 await _deployJobService.MarkDeployed(job.Id, job.Target);
                 _logger.LogWarning("Project '{ProjectName}' deployed (jobId={Id}) by {Username}", project.Name, job.Id, username);
 
-                return Result.Success($"项目 {project.Name} 已更新");
+                return Void;
             }
         }
         catch (Exception ex)
         {
             await _deployJobService.MarkFailed(job.Id, ex.Message);
             _logger.LogError(ex, "Deploy failed for jobId={Id} target={Target}", job.Id, job.Target);
-            return Result.Fail($"部署失败: {ex.Message}");
+            throw ApiException.BusinessRule($"部署失败: {ex.Message}");
         }
     }
 
@@ -837,7 +788,7 @@ public class AppController : Controller
     {
         // 旧 DeployRecord 只记部署成功,新模型可同时查 Deployed + RolledBack 看历史
         var data = await _deployJobService.GetJobs(target, status: null, page, pageSize);
-        return Result.Success(data);
+        return Void;
     }
 
     /// <summary>
@@ -850,11 +801,11 @@ public class AppController : Controller
     {
         var target = await _deployJobService.Select.Where(r => r.Id == id).FirstAsync();
         if (target == null)
-            return Result.Fail("部署作业不存在");
+            throw ApiException.BusinessRule("部署作业不存在");
 
         var fullPath = _deployJobService.GetFullPath(target);
         if (!System.IO.File.Exists(fullPath))
-            return Result.Fail("归档文件不存在,无法回滚");
+throw ApiException.BusinessRule("归档文件不存在");
 
         var username = HttpContext.User.Username() ?? "unknown";
         var rollbackJob = await _deployJobService.CreateRollbackJob(id, username);

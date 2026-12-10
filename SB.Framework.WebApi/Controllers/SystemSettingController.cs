@@ -55,10 +55,10 @@ namespace SB.Framework.WebApi.Controllers
         [HttpGet]
         public Result GetByKey(string key)
         {
-            if (string.IsNullOrWhiteSpace(key)) return Result.Fail("key 不能为空");
+            if (string.IsNullOrWhiteSpace(key)) throw ApiException.BusinessRule("key 不能为空");
             var setting = _systemSettingService.Select.Where(c => c.Key == key.Trim()).First();
-            if (setting == null) return Result.Fail("设置不存在");
-            return Result.Success(setting);
+            if (setting == null) throw ApiException.BusinessRule("设置不存在");
+            return Void;
         }
 
         /// <summary>
@@ -86,7 +86,7 @@ namespace SB.Framework.WebApi.Controllers
         public Result SaveList([FromForm] string settings)
         {
             if (string.IsNullOrWhiteSpace(settings))
-                return Result.Fail("数据内容为空,保存失败!");
+throw ApiException.BusinessRule("数据内容为空");
 
             var jsonOptions = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
             jsonOptions.Converters.Add(new LenientStringConverter());

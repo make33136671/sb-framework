@@ -31,25 +31,25 @@ namespace SB.Framework.Services
         public virtual Result Init(string fileName, long fileSize, string fileMd5)
         {
             if (string.IsNullOrWhiteSpace(fileName))
-                return Result.Fail("文件名不能为空");
+                throw ApiException.BusinessRule("文件名不能为空");
             if (fileSize <= 0)
-                return Result.Fail("文件大小无效");
+                throw ApiException.BusinessRule("文件大小无效");
             if (string.IsNullOrWhiteSpace(fileMd5) || fileMd5.Length != 32)
-                return Result.Fail("文件MD5无效");
+                throw ApiException.BusinessRule("文件MD5无效");
 
             var config = AppGlobal.AppSettings.UploadConfig;
 
             // 校验文件大小
             var maxBytes = config.MaxFileSizeMB * 1024L * 1024L;
             if (fileSize > maxBytes)
-                return Result.Fail($"文件大小不能超过 {config.MaxFileSizeMB}MB");
+                throw ApiException.BusinessRule($"文件大小不能超过 {config.MaxFileSizeMB}MB");
 
             // 校验文件扩展名
             var extension = Path.GetExtension(fileName);
             if (config.AllowedExtensions != null && config.AllowedExtensions.Count > 0)
             {
                 if (!config.AllowedExtensions.Any(e => e.Equals(extension, StringComparison.OrdinalIgnoreCase)))
-                    return Result.Fail($"不允许上传 {extension} 类型的文件");
+                    throw ApiException.BusinessRule($"不允许上传 {extension} 类型的文件");
             }
 
             var md5Lower = fileMd5.ToLower();
@@ -66,14 +66,14 @@ namespace SB.Framework.Services
                 if (File.Exists(fullPath))
                 {
                     var host = _httpContextAccessor.HttpContext.RequestHostWithScheme();
-                    return Result.Success("秒传", new
+                    return new
                     {
                         status = "instant",
                         fileName = completed.FilePath,
                         absfileName = $"{host}{completed.FilePath}",
                         name = completed.FileName,
                         size = completed.FileSize
-                    });
+                    };
                 }
             }
 
@@ -89,14 +89,14 @@ namespace SB.Framework.Services
                     .Where(x => x.UploadId == inProgress.UploadId)
                     .ToList(x => x.ChunkIndex);
 
-                return Result.Success("续传", new
+                return new
                 {
                     status = "resume",
                     uploadId = inProgress.UploadId,
                     chunkSize = inProgress.ChunkSize,
                     totalChunks = inProgress.TotalChunks,
                     uploadedChunks
-                });
+                };
             }
 
             // 3. 新建上传会话
@@ -119,14 +119,14 @@ namespace SB.Framework.Services
             var tempDir = Path.Combine(Directory.GetCurrentDirectory(), $"wwwroot{config.ChunkTempPath}{uploadId}");
             Directory.CreateDirectory(tempDir);
 
-            return Result.Success("新上传", new
+            return new
             {
                 status = "new",
                 uploadId,
                 chunkSize = chunkSizeBytes,
                 totalChunks,
                 uploadedChunks = Array.Empty<int>()
-            });
+            };
         }
 
         /// <summary>
@@ -135,9 +135,9 @@ namespace SB.Framework.Services
         public virtual Result Upload(string uploadId, int chunkIndex, IFormFile chunk)
         {
             if (string.IsNullOrWhiteSpace(uploadId))
-                return Result.Fail("uploadId 不能为空");
+                throw ApiException.BusinessRule("uploadId 不能为空");
             if (chunk == null || chunk.Length == 0)
-                return Result.Fail("分片数据为空");
+                throw ApiException.BusinessRule("分片数据为空");
 
             var debugThrottleMs = AppGlobal.AppSettings.UploadConfig.DebugThrottleMs;
             if (debugThrottleMs > 0)
@@ -148,17 +148,17 @@ namespace SB.Framework.Services
                 .First();
 
             if (upload == null)
-                return Result.Fail("上传会话不存在或已过期");
+                throw ApiException.BusinessRule("上传会话不存在或已过期");
 
             if (chunkIndex < 0 || chunkIndex >= upload.TotalChunks)
-                return Result.Fail($"分片序号无效，有效范围: 0-{upload.TotalChunks - 1}");
+                throw ApiException.BusinessRule($"分片序号无效，有效范围: 0-{upload.TotalChunks - 1}");
 
             // 幂等检查：分片已存在则直接返回成功
             var exists = _fsql.Select<ChunkUploadPart>()
                 .Where(x => x.UploadId == uploadId && x.ChunkIndex == chunkIndex)
                 .Any();
             if (exists)
-                return Result.Success("分片已存在");
+                return Void;
 
             // 保存分片文件
             var config = AppGlobal.AppSettings.UploadConfig;
@@ -180,7 +180,7 @@ namespace SB.Framework.Services
                 ChunkSize = (int)chunk.Length
             }).ExecuteAffrows();
 
-            return Result.Success("上传成功");
+            return Void;
         }
 
         /// <summary>
@@ -189,26 +189,26 @@ namespace SB.Framework.Services
         public virtual Result Merge(string uploadId)
         {
             if (string.IsNullOrWhiteSpace(uploadId))
-                return Result.Fail("uploadId 不能为空");
+                throw ApiException.BusinessRule("uploadId 不能为空");
 
             var upload = _fsql.Select<ChunkUpload>()
                 .Where(x => x.UploadId == uploadId)
                 .First();
 
             if (upload == null)
-                return Result.Fail("上传会话不存在");
+                throw ApiException.BusinessRule("上传会话不存在");
 
             if (upload.Status == ChunkUploadStatus.Completed)
             {
                 // 已合并过，直接返回结果
                 var host2 = _httpContextAccessor.HttpContext.RequestHostWithScheme();
-                return Result.Success("上传成功", new
+                return new
                 {
                     fileName = upload.FilePath,
                     absfileName = $"{host2}{upload.FilePath}",
                     name = upload.FileName,
                     size = upload.FileSize
-                });
+                };
             }
 
             // 校验所有分片是否齐全
@@ -217,7 +217,7 @@ namespace SB.Framework.Services
                 .Count();
 
             if (uploadedCount < upload.TotalChunks)
-                return Result.Fail($"分片不完整，已上传 {uploadedCount}/{upload.TotalChunks}");
+                throw ApiException.BusinessRule($"分片不完整，已上传 {uploadedCount}/{upload.TotalChunks}");
 
             var config = AppGlobal.AppSettings.UploadConfig;
             var uploadConfig = AppGlobal.AppSettings.UploadConfig;
@@ -245,7 +245,7 @@ namespace SB.Framework.Services
                         // 清理已创建的文件
                         finalStream.Close();
                         try { File.Delete(finalPath); } catch { }
-                        return Result.Fail($"分片文件缺失: {i}");
+                        throw ApiException.BusinessRule($"分片文件缺失: {i}");
                     }
 
                     using (var chunkStream = File.OpenRead(chunkPath))
@@ -267,13 +267,13 @@ namespace SB.Framework.Services
             try { Directory.Delete(tempDir, true); } catch { }
 
             var host = _httpContextAccessor.HttpContext.RequestHostWithScheme();
-            return Result.Success("上传成功", new
+            return new
             {
                 fileName = finalRelativePath,
                 absfileName = $"{host}{finalRelativePath}",
                 name = upload.FileName,
                 size = upload.FileSize
-            });
+            };
         }
 
         /// <summary>
@@ -282,28 +282,20 @@ namespace SB.Framework.Services
         public virtual Result Progress(string uploadId)
         {
             if (string.IsNullOrWhiteSpace(uploadId))
-                return Result.Fail("uploadId 不能为空");
+                throw ApiException.BusinessRule("uploadId 不能为空");
 
             var upload = _fsql.Select<ChunkUpload>()
                 .Where(x => x.UploadId == uploadId)
                 .First();
 
             if (upload == null)
-                return Result.Fail("上传会话不存在");
+                throw ApiException.BusinessRule("上传会话不存在");
 
             var uploadedChunks = _fsql.Select<ChunkUploadPart>()
                 .Where(x => x.UploadId == uploadId)
                 .ToList(x => x.ChunkIndex);
 
-            return Result.Success(new
-            {
-                uploadId,
-                fileName = upload.FileName,
-                fileSize = upload.FileSize,
-                totalChunks = upload.TotalChunks,
-                uploadedChunks,
-                status = upload.Status.ToString().ToLower()
-            });
+            return Void;
         }
     }
 }

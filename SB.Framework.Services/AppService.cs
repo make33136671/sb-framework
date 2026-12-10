@@ -70,7 +70,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 获取已登陆用户信息
         /// </summary>
-        public virtual Result GetUserInfo() => Result.Success(GetMemberInfo());
+        public virtual Result GetUserInfo() => Void;
 
 
         #endregion
@@ -97,12 +97,12 @@ namespace SB.Framework.Services
             string serviceUrl = _systemSettingService.GetServiceUrl();
             decimal ethExchangeUsdcRate = _systemSettingService.GetEthExchangeUsdcRate();
 
-            return Result.Success("Success", new
+            return new
             {
                 whitePaperUrl,
                 serviceUrl,
                 ethExchangeUsdcRate
-            });
+            };
         }
 
         #endregion

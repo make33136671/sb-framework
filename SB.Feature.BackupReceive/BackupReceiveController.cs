@@ -71,7 +71,7 @@ namespace SB.Feature.BackupReceive
         public Result RecordList(string productEn, int page = 1, int pageSize = 20)
         {
             if (string.IsNullOrWhiteSpace(productEn))
-                return Result.Fail("productEn 不能为空");
+                throw ApiException.BusinessRule("productEn 不能为空");
             return _service.GetRecordList(productEn, page, pageSize);
         }
 

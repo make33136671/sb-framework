@@ -61,7 +61,7 @@ namespace SB.Framework.Services
         public Result GetFiles()
         {
             if (!Directory.Exists(_logsPath))
-                return Result.Success(new { current = Array.Empty<object>(), archives = Array.Empty<object>() });
+                return Void;
 
             // 当前日志(顶层 *.ndjson 优先,兼容期间也列 *.txt)
             var current = LogFilePatterns
@@ -98,7 +98,7 @@ namespace SB.Framework.Services
                 })
                 .ToList();
 
-            return Result.Success(new { current, archives });
+            return Void;
         }
 
         /// <summary>
@@ -200,7 +200,7 @@ namespace SB.Framework.Services
         {
             var filePath = ResolveFilePath(fileName, archive);
             if (filePath == null)
-                return Result.Fail("文件不存在或路径非法");
+                throw ApiException.BusinessRule("文件不存在或路径非法");
 
             var allLines = ReadAllLinesShared(filePath);
             var totalLines = allLines.Length;
@@ -210,14 +210,7 @@ namespace SB.Framework.Services
                 ? allLines.Skip(totalLines - tail).ToArray()
                 : allLines;
 
-            return Result.Success(new
-            {
-                fileName,
-                archive,
-                totalLines,
-                returnedLines = lines.Length,
-                content = string.Join("\n", lines),
-            });
+            return Void;
         }
 
         /// <summary>

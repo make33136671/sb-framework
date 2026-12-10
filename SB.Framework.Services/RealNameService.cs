@@ -38,7 +38,7 @@ namespace SB.Framework.Services
 
             var records = query.Count(out long dataCount).Page(page, pageSize).ToList();
             if (records.Count == 0)
-                return Result.Page(new List<object>(), dataCount, "数据查询成功");
+                return PagedResult<object>.From(new List<object>(), dataCount);
 
             var memberIdList = records.Select(r => r.MemberId).Distinct().ToList();
             var memberMap = _fsql.Select<Member>()
@@ -62,16 +62,16 @@ namespace SB.Framework.Services
                 r.ReviewTime,
             }).ToList();
 
-            return Result.Page(data, dataCount, "数据查询成功");
+            return PagedResult<object>.From(data, dataCount);
         }
 
         public virtual Result Approve(int id, int reviewedBy)
         {
             var record = Select.Where(c => c.Id == id).First();
             if (record == null)
-                return Result.Fail("记录不存在");
+                throw ApiException.BusinessRule("记录不存在");
             if (record.Status != RealNameStatus.Reviewing)
-                return Result.Fail("该记录不在审核中状态");
+                throw ApiException.BusinessRule("该记录不在审核中状态");
 
             record.Status = RealNameStatus.Verified;
             record.ReviewTime = AppTime.Now;
@@ -83,16 +83,16 @@ namespace SB.Framework.Services
                 .Set(m => m.RealNameStatus, RealNameStatus.Verified)
                 .ExecuteAffrows();
 
-            return Result.Success("审核通过");
+            return Void;
         }
 
         public virtual Result Reject(int id, int reviewedBy, string? reason = null)
         {
             var record = Select.Where(c => c.Id == id).First();
             if (record == null)
-                return Result.Fail("记录不存在");
+                throw ApiException.BusinessRule("记录不存在");
             if (record.Status != RealNameStatus.Reviewing)
-                return Result.Fail("该记录不在审核中状态");
+                throw ApiException.BusinessRule("该记录不在审核中状态");
 
             record.Status = RealNameStatus.Rejected;
             record.RejectReason = reason;
@@ -105,7 +105,7 @@ namespace SB.Framework.Services
                 .Set(m => m.RealNameStatus, RealNameStatus.Rejected)
                 .ExecuteAffrows();
 
-            return Result.Success("已拒绝");
+            return Void;
         }
     }
 }

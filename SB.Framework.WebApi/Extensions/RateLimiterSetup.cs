@@ -20,7 +20,7 @@ namespace SB.Framework.WebApi.Extensions
                 options.OnRejected = async (context, cancellationToken) =>
                 {
                     context.HttpContext.Response.ContentType = "application/json";
-                    var result = Result.Fail("请求过于频繁，请稍后再试");
+                    var result = throw ApiException.BusinessRule("请求过于频繁，请稍后再试");
                     await context.HttpContext.Response.WriteAsJsonAsync(result, cancellationToken);
                 };
                 options.AddFixedWindowLimiter("login", opt =>

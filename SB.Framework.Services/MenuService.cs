@@ -93,7 +93,7 @@ namespace SB.Framework.Services
                 return m;
             }).ToList();
 
-            return Result.Page(treeData, dataCount);
+            return PagedResult<object>.From(treeData, dataCount);
         }
 
         private object GetPropertyValue(VbenMenu menu, string propertyName)
@@ -122,7 +122,7 @@ namespace SB.Framework.Services
 
             var data = query.Count(out long dataCount).Page(page, pageSize).ToList();
 
-            return Result.Page(data, dataCount);
+            return PagedResult<object>.From(data, dataCount);
         }
 
         /// <summary>
@@ -133,7 +133,7 @@ namespace SB.Framework.Services
             var query = Select.Include(c => c.ParentMenu);
             var data = query.OrderBy(c => c.Id).Count(out long dataCount).ToList();
 
-            return Result.Page(data, dataCount);
+            return PagedResult<object>.From(data, dataCount);
         }
 
         /// <summary>
@@ -148,7 +148,7 @@ namespace SB.Framework.Services
             _cacheService.RemoveByPrefix(CACHE_KEY_ADMIN_MENU_PREFIX);
             _logger.LogInformation($"菜单缓存已清除 (菜单创建: {menu.Title})");
 
-            return Result.Success("权限菜单添加成功!", menu);
+            return menu;
         }
 
         /// <summary>
@@ -172,7 +172,7 @@ namespace SB.Framework.Services
 
             if (count <= 0)
             {
-                return Result.Fail("权限菜单更新失败!");
+                throw ApiException.BusinessRule("权限菜单更新失败!");
             }
 
             // 清除菜单缓存和所有管理员的菜单权限缓存
@@ -180,7 +180,7 @@ namespace SB.Framework.Services
             _cacheService.RemoveByPrefix(CACHE_KEY_ADMIN_MENU_PREFIX);
             _logger.LogInformation($"菜单缓存已清除 (菜单更新: {menu.Title})");
 
-            return Result.Success("权限菜单更新成功!", menu);
+            return menu;
         }
 
         /// <summary>
@@ -191,7 +191,7 @@ namespace SB.Framework.Services
             Menu menu = this.Select.Where(c => c.Id == id).First();
             if (menu == null)
             {
-                return Result.Fail("权限菜单不存在,删除失败!");
+                    throw ApiException.BusinessRule("权限菜单不存在");
             }
 
             // 获取所有子菜单（包括嵌套的子菜单）
@@ -206,7 +206,7 @@ namespace SB.Framework.Services
 
             if (count <= 0)
             {
-                return Result.Fail("权限菜单删除失败!");
+                throw ApiException.BusinessRule("权限菜单删除失败!");
             }
 
             // 清除菜单缓存和所有管理员的菜单权限缓存
@@ -214,7 +214,7 @@ namespace SB.Framework.Services
             _cacheService.RemoveByPrefix(CACHE_KEY_ADMIN_MENU_PREFIX);
             _logger.LogInformation($"菜单缓存已清除 (菜单删除: ID={id}, 共删除 {count} 条记录)");
 
-            return Result.Success($"删除权限菜单成功! (共删除 {count} 条记录)");
+            return Void;
         }
 
         /// <summary>
@@ -245,10 +245,10 @@ namespace SB.Framework.Services
 
             if (menu == null)
             {
-                return Result.Fail("查询的权限菜单不存在,请确认操作是否正确!");
+                    throw ApiException.BusinessRule("查询的权限菜单不存在");
             }
 
-            return Result.Success(menu);
+            return Void;
         }
 
         /// <summary>
@@ -260,10 +260,10 @@ namespace SB.Framework.Services
 
             if (menu == null)
             {
-                return Result.Fail("查询的权限菜单不存在,请确认操作是否正确!");
+                    throw ApiException.BusinessRule("查询的权限菜单不存在");
             }
 
-            return Result.Success(menu);
+            return Void;
         }
 
         /// <summary>
@@ -275,7 +275,7 @@ namespace SB.Framework.Services
 
             if (menu == null)
             {
-                return Result.Fail("菜单不存在,请确认操作是否正确!");
+                    throw ApiException.BusinessRule("菜单不存在");
             }
 
             switch (field)
@@ -295,14 +295,14 @@ namespace SB.Framework.Services
                     break;
 
                 default:
-                    return Result.Fail($"不支持的字段: {field}");
+                    throw ApiException.BusinessRule($"不支持的字段: {field}");
             }
 
             int count = this.UpdateDiy.SetSource(menu).ExecuteAffrows();
 
             if (count <= 0)
             {
-                return Result.Fail("菜单更新失败!");
+                throw ApiException.BusinessRule("菜单更新失败!");
             }
 
             // 清除菜单缓存和所有管理员的菜单权限缓存
@@ -310,7 +310,7 @@ namespace SB.Framework.Services
             _cacheService.RemoveByPrefix(CACHE_KEY_ADMIN_MENU_PREFIX);
             _logger.LogInformation($"菜单缓存已清除 (菜单属性更新: Id={id}, Field={field})");
 
-            return Result.Success(menu);
+            return Void;
         }
 
         /// <summary>

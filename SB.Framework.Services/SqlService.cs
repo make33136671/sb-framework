@@ -35,7 +35,7 @@ namespace SB.Framework.Services
         public Result Execute(string sql)
         {
             if (string.IsNullOrWhiteSpace(sql))
-                return Result.Fail("SQL 不能为空");
+                throw ApiException.BusinessRule("SQL 不能为空");
 
             var trimmed = sql.TrimStart();
             try
@@ -60,29 +60,19 @@ namespace SB.Framework.Services
                     }
 
                     _logger.LogInformation("SQL 执行: 查询返回 {Count} 行", rows.Count);
-                    return Result.Success(new
-                    {
-                        type = "query",
-                        columns,
-                        rows,
-                        rowCount = rows.Count
-                    });
+                    return Void;
                 }
                 else
                 {
                     var affected = _fsql.Ado.ExecuteNonQuery(sql);
                     _logger.LogInformation("SQL 执行: 影响 {Count} 行", affected);
-                    return Result.Success(new
-                    {
-                        type = "execute",
-                        affectedRows = affected
-                    });
+                    return Void;
                 }
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "SQL 执行失败");
-                return Result.Fail($"SQL 执行失败: {ex.Message}");
+                throw ApiException.BusinessRule($"SQL 执行失败: {ex.Message}");
             }
         }
 

@@ -68,7 +68,7 @@ public class ApiController : Controller
         => _authService.UpdateAvatar(avatar);
 
     [HttpPost]
-    public Result AuthLogout() => Result.Success("退出成功");
+    public Result AuthLogout() => Void;
 
     [HttpPost]
     public Result AuthSubmitRealName([FromForm] string realName, [FromForm] string idNumber,

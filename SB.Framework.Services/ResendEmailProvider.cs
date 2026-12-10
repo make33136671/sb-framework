@@ -27,7 +27,7 @@ namespace SB.Framework.Services
             {
                 var config = await GetConfigAsync();
                 if (config == null || string.IsNullOrEmpty(config.ApiKey))
-                    return Result.Fail("Resend API 未配置");
+                    throw ApiException.BusinessRule("Resend API 未配置");
 
                 using var client = new HttpClient();
                 client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey);
@@ -51,18 +51,18 @@ namespace SB.Framework.Services
                 if (response.IsSuccessStatusCode)
                 {
                     _logger.LogInformation("Resend 邮件已发送至 {To}", to);
-                    return Result.Success("邮件发送成功");
+                    return Void;
                 }
                 else
                 {
                     _logger.LogError("Resend API 调用失败: {Status} - {Content}", response.StatusCode, responseContent);
-                    return Result.Fail($"邮件发送失败: {responseContent}");
+                    throw ApiException.BusinessRule($"邮件发送失败: {responseContent}");
                 }
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Resend 发送邮件到 {To} 失败", to);
-                return Result.Fail($"邮件发送失败: {ex.Message}");
+                throw ApiException.BusinessRule($"邮件发送失败: {ex.Message}");
             }
         }
 

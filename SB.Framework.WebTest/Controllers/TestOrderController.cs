@@ -56,12 +56,12 @@ public class TestOrderController : ControllerBase
         var viaAdo = fsql.Ado.Query<TestOrder>(
             $"SELECT * FROM \"TEST_Order\" WHERE \"Id\" = {id}").FirstOrDefault();
         return viaSelect == null && viaAdo == null
-            ? Result.Fail($"Id {id} 物理层面也不存在")
-            : Result.Success("ok", new
+            ? throw ApiException.BusinessRule($"Id {id} 物理层面也不存在")
+            : new
             {
                 ViaRepositorySelect = viaSelect,
                 ViaRawSql = viaAdo,
                 说明 = "viaSelect 为空说明过滤发生在 FreeSql 全局过滤器之外的一层(viaAdo 才是物理真相)",
-            });
+            };
     }
 }

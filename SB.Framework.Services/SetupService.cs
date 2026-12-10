@@ -44,7 +44,7 @@ namespace SB.Framework.Services
         public Result ExportInstalledConfig()
         {
             if (!IsInstalled())
-                return Result.Fail("系统尚未安装，无需导出");
+                throw ApiException.BusinessRule("系统尚未安装，无需导出");
 
             var corsOrigins = _configuration.GetSection("CorsConfig:Origins").GetChildren()
                 .Select(c => c.Value ?? "").Where(v => v.Length > 0).ToList();
@@ -90,7 +90,7 @@ namespace SB.Framework.Services
                 },
                 admin = new { username = "", displayName = "", password = "" },
             };
-            return Result.Success(config);
+            return Void;
         }
 
         /// <summary>
@@ -145,29 +145,7 @@ namespace SB.Framework.Services
                 var redisPassword = Environment.GetEnvironmentVariable("REDIS_PASSWORD") ?? "";
                 var redisInstance = Environment.GetEnvironmentVariable("REDIS_INSTANCE_NAME") ?? "";
 
-                return Result.Success(new
-                {
-                    isDocker = true,
-                    apiPath,
-                    adminPath = dockerAdminPath,
-                    h5Path = dockerUserPath,
-                    database = !string.IsNullOrEmpty(pgPassword) ? new
-                    {
-                        dbType = "PostgreSql",
-                        server = "127.0.0.1",
-                        port = "5432",
-                        database = pgDb,
-                        user = "postgres",
-                        password = pgPassword
-                    } : null,
-                    redis = new
-                    {
-                        host = redisHost,
-                        port = redisPort,
-                        password = redisPassword,
-                        instanceName = redisInstance
-                    }
-                });
+                return Void;
             }
 
             // 传统部署：从 ContentRootPath 推断同级 *_admin / *_h5
@@ -180,7 +158,7 @@ namespace SB.Framework.Services
                 adminPath = Path.Combine(parentDir, prefix + "_admin");
                 h5Path = Path.Combine(parentDir, prefix + "_h5");
             }
-            return Result.Success(new { isDocker = false, apiPath, adminPath, h5Path });
+            return Void;
         }
 
         /// <summary>
@@ -199,7 +177,7 @@ namespace SB.Framework.Services
                     .Build();
 
                 fsql.Ado.ExecuteScalar("SELECT 1");
-                return Result.Success("数据库连接成功", new { dbExists = true });
+                return new { dbExists = true };
             }
             catch (Exception ex)
             {
@@ -207,7 +185,7 @@ namespace SB.Framework.Services
                 fsql = null;
 
                 // 连接失败，尝试不指定数据库连接服务器，检测是否为"库不存在"
-                return TryCreateDatabase(config) ?? Result.Fail($"数据库连接失败: {ex.Message}");
+                return TryCreateDatabase(config) ?? throw ApiException.BusinessRule($"数据库连接失败: {ex.Message}");
             }
             finally
             {
@@ -251,11 +229,11 @@ namespace SB.Framework.Services
 
                 if (hasCreatePrivilege)
                 {
-                    return Result.Success($"数据库 {dbName} 不存在，安装时将自动创建", new { dbNotExist = true, canCreate = true });
+                    return new { dbNotExist = true, canCreate = true };
                 }
                 else
                 {
-                    return Result.Fail($"数据库 {dbName} 不存在，当前账号没有创建数据库的权限");
+                    throw ApiException.BusinessRule($"数据库 {dbName} 不存在，当前账号没有创建数据库的权限");
                 }
             }
             catch
@@ -279,12 +257,12 @@ namespace SB.Framework.Services
                 var db = redis.GetDatabase();
                 db.Ping();
                 redis.Close();
-                return Result.Success("Redis 连接成功");
+                return Void;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Redis 连接测试失败");
-                return Result.Fail($"Redis 连接失败: {ex.Message}");
+                throw ApiException.BusinessRule($"Redis 连接失败: {ex.Message}");
             }
         }
 
@@ -301,7 +279,7 @@ namespace SB.Framework.Services
         public Result GenerateLogo(SetupGenerateLogoRequest request)
         {
             if (IsInstalled())
-                return Result.Fail("系统已安装，无需再生成");
+                throw ApiException.BusinessRule("系统已安装，无需再生成");
 
             var spec = BrandIconGenerator.DefaultSpec(request?.ProductEn, request?.ProductCn);
 
@@ -309,19 +287,19 @@ namespace SB.Framework.Services
             {
                 var mono = request.Monogram.Trim().ToUpperInvariant();
                 if (mono.Length is < 1 or > 3)
-                    return Result.Fail("单字标必须是 1-3 个字符");
+                    throw ApiException.BusinessRule("单字标必须是 1-3 个字符");
                 spec.Monogram = mono;
             }
             if (!string.IsNullOrWhiteSpace(request?.AccentFrom))
             {
                 if (!IsValidHexColor(request.AccentFrom))
-                    return Result.Fail("渐变起色格式不正确（应为 #RRGGBB）");
+                    throw ApiException.BusinessRule("渐变起色格式不正确（应为 #RRGGBB）");
                 spec.AccentFrom = request.AccentFrom.Trim();
             }
             if (!string.IsNullOrWhiteSpace(request?.AccentTo))
             {
                 if (!IsValidHexColor(request.AccentTo))
-                    return Result.Fail("渐变止色格式不正确（应为 #RRGGBB）");
+                    throw ApiException.BusinessRule("渐变止色格式不正确（应为 #RRGGBB）");
                 spec.AccentTo = request.AccentTo.Trim();
             }
 
@@ -329,16 +307,16 @@ namespace SB.Framework.Services
             {
                 var logoBytes = BrandIconGenerator.RenderLogoPng(spec, 512);
                 var dataUrl = $"data:image/png;base64,{Convert.ToBase64String(logoBytes)}";
-                return Result.Success("已生成品牌 Logo", new
+                return new
                 {
                     logoBase64 = dataUrl,
                     spec,
-                });
+                };
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "生成品牌 Logo 失败");
-                return Result.Fail($"生成失败: {ex.Message}");
+                throw ApiException.BusinessRule($"生成失败: {ex.Message}");
             }
         }
 
@@ -348,15 +326,15 @@ namespace SB.Framework.Services
         public Result Install(SetupRequest request)
         {
             if (IsInstalled())
-                return Result.Fail("系统已安装，请勿重复安装");
+                throw ApiException.BusinessRule("系统已安装，请勿重复安装");
 
             if (_installing)
-                return Result.Fail("安装正在进行中，请勿重复提交");
+                throw ApiException.BusinessRule("安装正在进行中，请勿重复提交");
 
             lock (_installLock)
             {
                 if (_installing)
-                    return Result.Fail("安装正在进行中，请勿重复提交");
+                    throw ApiException.BusinessRule("安装正在进行中，请勿重复提交");
 
                 _installing = true;
                 try
@@ -374,23 +352,23 @@ namespace SB.Framework.Services
         {
             // 1. 验证参数
             if (request.Database == null)
-                return Result.Fail("数据库配置不能为空");
+                throw ApiException.BusinessRule("数据库配置不能为空");
             if (string.IsNullOrWhiteSpace(request.AdminUsername))
-                return Result.Fail("管理员用户名不能为空");
+                throw ApiException.BusinessRule("管理员用户名不能为空");
             if (string.IsNullOrWhiteSpace(request.AdminPassword) || request.AdminPassword.Length < 6)
-                return Result.Fail("管理员密码不能为空且至少6位");
+                throw ApiException.BusinessRule("管理员密码不能为空且至少6位");
 
             // 仅在启用缓存时验证缓存配置
             if (request.EnableCache)
             {
                 if (string.Equals(request.CacheProvider, "Redis", StringComparison.OrdinalIgnoreCase) && request.Redis == null)
-                    return Result.Fail("选择 Redis 缓存时必须提供 Redis 配置");
+                    throw ApiException.BusinessRule("选择 Redis 缓存时必须提供 Redis 配置");
             }
 
             // 验证产品英文名格式（小写字母+数字，2-20字符，字母开头）
             if (!string.IsNullOrEmpty(request.ProductEn) &&
                 !System.Text.RegularExpressions.Regex.IsMatch(request.ProductEn, @"^[a-z][a-z0-9]{1,19}$"))
-                return Result.Fail("产品英文名称只允许小写字母和数字，2-20字符，字母开头");
+                throw ApiException.BusinessRule("产品英文名称只允许小写字母和数字，2-20字符，字母开头");
 
             IFreeSql? fsql = null;
             string? appSettingsBackup = null;
@@ -477,11 +455,11 @@ namespace SB.Framework.Services
                 File.WriteAllText(LockFilePath, lockContent);
                 _logger.LogInformation("安装向导: 安装标记文件已创建");
 
-                return Result.Success("安装成功！请重启应用以加载新配置。", new
+                return new
                 {
                     symlinkResults,
                     licenseEnabled = false,
-                });
+                };
             }
             catch (Exception ex)
             {
@@ -509,7 +487,7 @@ namespace SB.Framework.Services
                 }
 
                 // 安装失败，不创建 lock 文件
-                return Result.Fail($"安装失败: {ex.Message}");
+                throw ApiException.BusinessRule($"安装失败: {ex.Message}");
             }
             finally
             {

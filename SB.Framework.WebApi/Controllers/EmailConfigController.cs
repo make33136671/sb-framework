@@ -25,15 +25,9 @@ namespace SB.Framework.WebApi.Controllers
         {
             var config = await _fsql.Select<EmailConfig>().OrderBy(c => c.Id).FirstAsync();
             if (config == null)
-                return Result.Success(new { });
+                return Void;
 
-            return Result.Success(new
-            {
-                config.Id, config.SmtpServer, config.SmtpPort, config.Username,
-                Password = string.IsNullOrEmpty(config.Password) ? "" : "******",
-                config.FromEmail, config.FromName, config.EnableSsl, config.IsActive,
-                config.CreatedAt, config.UpdatedAt
-            });
+            return Void;
         }
 
         [HttpPost]
@@ -69,7 +63,7 @@ namespace SB.Framework.WebApi.Controllers
                 await _fsql.Update<EmailConfig>().SetSource(config).ExecuteAffrowsAsync();
             }
 
-            return Result.Success("保存成功");
+            return Void;
         }
 
         #endregion
@@ -81,15 +75,15 @@ namespace SB.Framework.WebApi.Controllers
         {
             var list = await _fsql.Select<EmailTemplate>().OrderBy(t => t.Id).Page(page, pageSize).ToListAsync();
             var total = await _fsql.Select<EmailTemplate>().CountAsync();
-            return Result.Success(new { list, total });
+            return Void;
         }
 
         [HttpGet]
         public async Task<Result> GetTemplate(int id)
         {
             var template = await _fsql.Select<EmailTemplate>().Where(t => t.Id == id).FirstAsync();
-            if (template == null) return Result.Fail("模板不存在");
-            return Result.Success(template);
+            if (template == null) throw ApiException.BusinessRule("模板不存在");
+            return Void;
         }
 
         [HttpPost]
@@ -98,7 +92,7 @@ namespace SB.Framework.WebApi.Controllers
             if (dto.Id == 0)
             {
                 var exists = await _fsql.Select<EmailTemplate>().Where(t => t.Code == dto.Code).AnyAsync();
-                if (exists) return Result.Fail("模板代码已存在");
+                if (exists) throw ApiException.BusinessRule("模板代码已存在");
 
                 var template = new EmailTemplate
                 {
@@ -107,15 +101,15 @@ namespace SB.Framework.WebApi.Controllers
                     CreatedAt = AppTime.UtcNow, UpdatedAt = AppTime.UtcNow
                 };
                 await _fsql.Insert(template).ExecuteAffrowsAsync();
-                return Result.Success("新增成功");
+                return Void;
             }
             else
             {
                 var template = await _fsql.Select<EmailTemplate>().Where(t => t.Id == dto.Id).FirstAsync();
-                if (template == null) return Result.Fail("模板不存在");
+                if (template == null) throw ApiException.BusinessRule("模板不存在");
 
                 var codeExists = await _fsql.Select<EmailTemplate>().Where(t => t.Code == dto.Code && t.Id != dto.Id).AnyAsync();
-                if (codeExists) return Result.Fail("模板代码已被其他模板使用");
+                if (codeExists) throw ApiException.BusinessRule("模板代码已被其他模板使用");
 
                 template.Code = dto.Code;
                 template.Name = dto.Name;
@@ -125,7 +119,7 @@ namespace SB.Framework.WebApi.Controllers
                 template.UpdatedAt = AppTime.UtcNow;
 
                 await _fsql.Update<EmailTemplate>().SetSource(template).ExecuteAffrowsAsync();
-                return Result.Success("更新成功");
+                return Void;
             }
         }
 
@@ -142,15 +136,15 @@ namespace SB.Framework.WebApi.Controllers
 
             var list = await query.OrderByDescending(l => l.Id).Page(page, pageSize).ToListAsync();
             var total = await query.CountAsync();
-            return Result.Success(new { list, total });
+            return Void;
         }
 
         [HttpGet]
         public async Task<Result> GetLog(int id)
         {
             var log = await _fsql.Select<EmailLog>().Where(l => l.Id == id).FirstAsync();
-            if (log == null) return Result.Fail("日志不存在");
-            return Result.Success(log);
+            if (log == null) throw ApiException.BusinessRule("日志不存在");
+            return Void;
         }
 
         #endregion
@@ -164,12 +158,7 @@ namespace SB.Framework.WebApi.Controllers
             var fromEmail = (await _fsql.Select<SystemSetting>().Where(s => s.Key == "Email_ResendFromEmail").FirstAsync())?.DataContent;
             var fromName = (await _fsql.Select<SystemSetting>().Where(s => s.Key == "Email_ResendFromName").FirstAsync())?.DataContent;
 
-            return Result.Success(new
-            {
-                ApiKey = string.IsNullOrEmpty(apiKey) ? "" : "******",
-                FromEmail = fromEmail ?? "",
-                FromName = fromName ?? ""
-            });
+            return Void;
         }
 
         [HttpPost]
@@ -179,21 +168,21 @@ namespace SB.Framework.WebApi.Controllers
                 await SaveSystemSettingAsync("Email_ResendApiKey", dto.ApiKey);
             await SaveSystemSettingAsync("Email_ResendFromEmail", dto.FromEmail);
             await SaveSystemSettingAsync("Email_ResendFromName", dto.FromName);
-            return Result.Success("保存成功");
+            return Void;
         }
 
         [HttpGet]
         public async Task<Result> GetProvider()
         {
             var setting = await _fsql.Select<SystemSetting>().Where(s => s.Key == "Email_Provider").FirstAsync();
-            return Result.Success(new { Provider = setting?.DataContent ?? "GoogleSmtp" });
+            return Void;
         }
 
         [HttpPost]
         public async Task<Result> SetProvider([FromForm] string provider)
         {
             await SaveSystemSettingAsync("Email_Provider", provider);
-            return Result.Success("设置成功");
+            return Void;
         }
 
         private async Task SaveSystemSettingAsync(string key, string value)

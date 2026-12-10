@@ -36,7 +36,7 @@ namespace SB.Framework.Services
         {
             var query = Select;
             var data = query.OrderBy(c => c.Id).Count(out long dataCount).ToList();
-            return Result.Page(data, dataCount);
+            return PagedResult<object>.From(data, dataCount);
         }
 
         /// <summary>
@@ -46,7 +46,7 @@ namespace SB.Framework.Services
         {
             systemSettingCategory = this.Insert(systemSettingCategory);
 
-            return Result.Success("设置分类添加成功!", systemSettingCategory);
+            return systemSettingCategory;
         }
 
         /// <summary>
@@ -63,10 +63,10 @@ namespace SB.Framework.Services
 
             if (count <= 0)
             {
-                return Result.Fail("设置分类更新失败!");
+                throw ApiException.BusinessRule("设置分类更新失败!");
             }
 
-            return Result.Success("设置分类更新成功!", systemSettingCategory);
+            return systemSettingCategory;
         }
     }
 }

@@ -178,7 +178,7 @@ namespace SB.Framework.Services
             }
             ).ToList();
 
-            return Result.Page(data, dataCount);
+            return PagedResult<object>.From(data, dataCount);
         }
 
         /// <summary>
@@ -196,7 +196,7 @@ namespace SB.Framework.Services
 
             query = ApplySorting(query, field, order);
             var data = query.Count(out long dataCount).Page(page, pageSize).ToList();
-            return Result.Page(data, dataCount);
+            return PagedResult<object>.From(data, dataCount);
         }
 
         /// <summary>
@@ -208,7 +208,7 @@ namespace SB.Framework.Services
             var query = Select;
             var data = query.OrderBy(c => c.Id).Count(out long dataCount).ToList();
 
-            return Result.Page(data, dataCount);
+            return PagedResult<object>.From(data, dataCount);
         }
 
         /// <summary>
@@ -218,7 +218,7 @@ namespace SB.Framework.Services
         {
             systemSetting = this.Insert(systemSetting);
 
-            return Result.Success("系统设置添加成功!", systemSetting);
+            return systemSetting;
         }
 
         /// <summary>
@@ -233,7 +233,7 @@ namespace SB.Framework.Services
                 InvalidateCache(systemSetting.Key);
             }
 
-            return Result.Success("系统设置更新成功!", systemSetting);
+            return systemSetting;
         }
 
         /// <summary>
@@ -245,23 +245,23 @@ namespace SB.Framework.Services
 
             if (systemSetting == null)
             {
-                return Result.Fail("系统设置不存在!");
+                throw ApiException.BusinessRule("系统设置不存在!");
             }
 
             if (systemSetting.CantDelete)
             {
-                return Result.Fail("该系统设置不允许删除!");
+                throw ApiException.BusinessRule("该系统设置不允许删除!");
             }
 
             int count = this.Delete(c => c.Id == id);
             if (count <= 0)
             {
-                return Result.Fail("系统设置删除失败!");
+                throw ApiException.BusinessRule("系统设置删除失败!");
             }
 
             InvalidateCache(systemSetting.Key);
 
-            return Result.Success("删除系统设置成功!");
+            return Void;
         }
 
         /// <summary>
@@ -271,7 +271,7 @@ namespace SB.Framework.Services
         {
             if (systemSettingList == null || systemSettingList.Count <= 0)
             {
-                return Result.Fail("传入输入为空,保存失败!");
+                    throw ApiException.BusinessRule("传入输入为空");
             }
 
             // 优化: 批量获取所有需要的记录 (1次查询代替N次查询)
@@ -334,7 +334,7 @@ namespace SB.Framework.Services
                 }
             }
 
-            return Result.Success("更新系统设置成功!", systemSettingList);
+            return systemSettingList;
         }
 
 

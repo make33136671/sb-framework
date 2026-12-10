@@ -47,10 +47,10 @@ namespace SB.Feature.AccessToken.Controllers
             [FromForm] string? ipAllowlist = null,
             [FromForm] string? notes = null)
         {
-            if (string.IsNullOrWhiteSpace(name)) return Result.Fail("name 不能为空");
+            if (string.IsNullOrWhiteSpace(name)) throw ApiException.BusinessRule("name 不能为空");
 
             var me = _fsql.Select<Admin>().Include(a => a.AdminRole).Where(a => a.Id == User.Id()).First();
-            if (me == null) return Result.Fail("无法识别当前操作者");
+            if (me == null) throw ApiException.BusinessRule("无法识别当前操作者");
             bool isSuper = me.AdminRole?.RoleKey == "super";
 
             DateTime? expires = ParseDate(expiresAt);
@@ -59,15 +59,15 @@ namespace SB.Feature.AccessToken.Controllers
             if (fullAccess)
             {
                 if (!_opt.EnableFullAccess)
-                    return Result.Fail("FullAccess 功能未启用(Features:AccessToken:EnableFullAccess=false)");
+                    throw ApiException.BusinessRule("FullAccess 功能未启用(Features:AccessToken:EnableFullAccess=false)");
                 if (!isSuper)
-                    return Result.Fail("仅超级管理员可签发 FullAccess key");
+                    throw ApiException.BusinessRule("仅超级管理员可签发 FullAccess key");
                 if (_opt.FullAccessMaxTtlDays > 0)
                 {
                     if (expires == null)
-                        return Result.Fail($"FullAccess key 必须设置过期时间(最长 {_opt.FullAccessMaxTtlDays} 天)");
+                        throw ApiException.BusinessRule($"FullAccess key 必须设置过期时间(最长 {_opt.FullAccessMaxTtlDays} 天)");
                     if (expires.Value > SB.Framework.Core.Util.AppTime.Now.AddDays(_opt.FullAccessMaxTtlDays))
-                        return Result.Fail($"FullAccess key 有效期不得超过 {_opt.FullAccessMaxTtlDays} 天");
+                        throw ApiException.BusinessRule($"FullAccess key 有效期不得超过 {_opt.FullAccessMaxTtlDays} 天");
                 }
             }
 
@@ -76,9 +76,9 @@ namespace SB.Feature.AccessToken.Controllers
             if (accountId.HasValue)
             {
                 var target = _fsql.Select<Admin>().Include(a => a.AdminRole).Where(a => a.Id == accountId.Value).First();
-                if (target == null) return Result.Fail("指定账号不存在");
+                if (target == null) throw ApiException.BusinessRule("指定账号不存在");
                 if (target.AdminRole?.RoleKey == "super" && !isSuper)
-                    return Result.Fail("仅超级管理员可绑定到超级账号");
+                    throw ApiException.BusinessRule("仅超级管理员可绑定到超级账号");
                 targetAccountId = target.Id;
             }
             else if (!string.IsNullOrWhiteSpace(serviceAccount))
@@ -89,7 +89,7 @@ namespace SB.Feature.AccessToken.Controllers
             }
             else
             {
-                return Result.Fail("需指定 accountId(绑定已有账号)或 serviceAccount(服务账号用户名)");
+                throw ApiException.BusinessRule("需指定 accountId(绑定已有账号)或 serviceAccount(服务账号用户名)");
             }
 
             var created = _keys.Create(targetAccountId, name, scopes, fullAccess, expires,
@@ -107,18 +107,7 @@ namespace SB.Feature.AccessToken.Controllers
                 DenyReason = fullAccess ? "FullAccess" : null,
             });
 
-            return Result.Success(new
-            {
-                created.Entity.Id,
-                created.Entity.Name,
-                token = created.Plaintext,           // 仅此一次
-                created.Entity.TokenPrefix,
-                accountId = targetAccountId,
-                created.Entity.Scopes,
-                created.Entity.FullAccess,
-                created.Entity.ExpiresAt,
-                created.Entity.RateLimitPerMinute,
-            });
+            return Void;
         }
 
         [HttpGet]
@@ -132,20 +121,15 @@ namespace SB.Feature.AccessToken.Controllers
                 k.IpAllowlist, k.ExpiresAt, k.LastUsedAt, k.RateLimitPerMinute,
                 k.Notes, k.CreatedBy, k.ModifiedBy, k.RevokeReason, k.CreatedTime, k.UpdatedTime,
             }).ToList();
-            return Result.Page(data, total);
+            return PagedResult<object>.From(data, total);
         }
 
         [HttpGet]
         public Result Detail(int id)
         {
             var k = _keys.Detail(id);
-            if (k == null) return Result.Fail("不存在");
-            return Result.Success(new
-            {
-                k.Id, k.AccountId, k.Name, k.TokenPrefix, k.Scopes, k.FullAccess,
-                k.IpAllowlist, k.ExpiresAt, k.LastUsedAt, k.RateLimitPerMinute,
-                k.Notes, k.CreatedBy, k.ModifiedBy, k.RevokeReason, k.CreatedTime, k.UpdatedTime,
-            });
+            if (k == null) throw ApiException.BusinessRule("不存在");
+            return Void;
         }
 
         [HttpPost]
@@ -160,9 +144,9 @@ namespace SB.Feature.AccessToken.Controllers
         {
             var me = _fsql.Select<Admin>().Where(a => a.Id == User.Id()).First();
             var ok = _keys.Update(id, name, scopes, ParseDate(expiresAt), rateLimitPerMinute, ipAllowlist, notes, me?.Username);
-            if (!ok) return Result.Fail("不存在");
+            if (!ok) throw ApiException.BusinessRule("不存在");
             _audit.WriteAsync(new ApiKeyAuditLog { KeyId = id, Action = "Updated", Result = "Success", Operator = me?.Username });
-            return Result.Success("已更新");
+            return Void;
         }
 
         [HttpPost]
@@ -170,21 +154,21 @@ namespace SB.Feature.AccessToken.Controllers
         {
             var me = _fsql.Select<Admin>().Where(a => a.Id == User.Id()).First();
             var k = _keys.Detail(id);
-            if (k == null) return Result.Fail("不存在");
+            if (k == null) throw ApiException.BusinessRule("不存在");
             _keys.Revoke(id, reason, me?.Username);
             _audit.WriteAsync(new ApiKeyAuditLog
             {
                 KeyId = id, KeyName = k.Name, TokenPrefix = k.TokenPrefix,
                 Action = "Revoked", Result = "Success", Operator = me?.Username, DenyReason = reason,
             });
-            return Result.Success("已吊销");
+            return Void;
         }
 
         [HttpGet]
         public Result Audit(int? keyId = null, string? action = null, int page = 1, int pageSize = 20)
         {
             var (items, total) = _audit.Query(keyId, action, null, null, null, page, pageSize);
-            return Result.Page(items, total);
+            return PagedResult<object>.From(items, total);
         }
 
         private static DateTime? ParseDate(string? s)

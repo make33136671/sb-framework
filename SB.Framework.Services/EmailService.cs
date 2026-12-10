@@ -85,7 +85,7 @@ namespace SB.Framework.Services
                 .FirstAsync();
 
             if (template == null)
-                return Result.Fail($"模板 {templateCode} 不存在或未激活");
+                throw ApiException.BusinessRule($"模板 {templateCode} 不存在或未激活");
 
             var subject = RenderTemplate(template.Subject, parameters);
             var body = RenderTemplate(template.Body, parameters);

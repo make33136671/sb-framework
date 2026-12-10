@@ -59,7 +59,7 @@ namespace SB.Framework.Services
         public Result Get()
         {
             if (!File.Exists(AppSettingsPath))
-                return Result.Fail($"配置文件不存在: {AppSettingsPath}");
+                throw ApiException.BusinessRule($"配置文件不存在: {AppSettingsPath}");
 
             try
             {
@@ -72,19 +72,12 @@ namespace SB.Framework.Services
                 }
 
                 var info = new FileInfo(AppSettingsPath);
-                return Result.Success(new
-                {
-                    path = AppSettingsPath,
-                    rawText = text,
-                    parsed,
-                    size = info.Length,
-                    lastModified = info.LastWriteTime,
-                });
+                return Void;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "读取 appsettings.json 失败");
-                return Result.Fail($"读取失败: {ex.Message}");
+                throw ApiException.BusinessRule($"读取失败: {ex.Message}");
             }
         }
 
@@ -95,17 +88,17 @@ namespace SB.Framework.Services
         public Result Save(string newJsonText, string? operatorName = null)
         {
             if (string.IsNullOrWhiteSpace(newJsonText))
-                return Result.Fail("配置内容不能为空");
+                throw ApiException.BusinessRule("配置内容不能为空");
 
             // 1. 校验 JSON 格式
             JsonNode? parsed;
             try { parsed = JsonNode.Parse(newJsonText); }
             catch (JsonException ex)
             {
-                return Result.Fail($"JSON 格式错误: {ex.Message}");
+                throw ApiException.BusinessRule($"JSON 格式错误: {ex.Message}");
             }
             if (parsed == null)
-                return Result.Fail("JSON 解析后为空");
+                throw ApiException.BusinessRule("JSON 解析后为空");
 
             try
             {
@@ -122,17 +115,12 @@ namespace SB.Framework.Services
                 // 4. 清理超量历史
                 TrimHistory();
 
-                return Result.Success(new
-                {
-                    path = AppSettingsPath,
-                    size = beautified.Length,
-                    savedAt = SB.Framework.Core.Util.AppTime.Now,
-                });
+                return Void;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "保存 appsettings.json 失败");
-                return Result.Fail($"保存失败: {ex.Message}");
+                throw ApiException.BusinessRule($"保存失败: {ex.Message}");
             }
         }
 
@@ -140,35 +128,31 @@ namespace SB.Framework.Services
         public Result Diff(string newJsonText)
         {
             if (!File.Exists(AppSettingsPath))
-                return Result.Fail("配置文件不存在");
+                throw ApiException.BusinessRule("配置文件不存在");
 
             string oldText;
             try { oldText = File.ReadAllText(AppSettingsPath); }
-            catch (Exception ex) { return Result.Fail($"读取失败: {ex.Message}"); }
+            catch (Exception ex) { throw ApiException.BusinessRule($"读取失败: {ex.Message}"); }
 
             // 校验新内容格式（前端做 diff 需要保证两边都是合法 JSON）
             try
             {
                 var node = JsonNode.Parse(newJsonText);
-                if (node == null) return Result.Fail("新配置 JSON 解析后为空");
+                if (node == null) throw ApiException.BusinessRule("新配置 JSON 解析后为空");
             }
             catch (JsonException ex)
             {
-                return Result.Fail($"新配置 JSON 格式错误: {ex.Message}");
+                throw ApiException.BusinessRule($"新配置 JSON 格式错误: {ex.Message}");
             }
 
-            return Result.Success(new
-            {
-                oldText,
-                newText = newJsonText,
-            });
+            return Void;
         }
 
         /// <summary>历史 .bak 列表（时间倒序）</summary>
         public Result History()
         {
             if (!Directory.Exists(HistoryDir))
-                return Result.Success(Array.Empty<object>());
+                return Void;
 
             var files = Directory.GetFiles(HistoryDir, "appsettings.*.bak.json")
                 .Select(f => new FileInfo(f))
@@ -181,20 +165,20 @@ namespace SB.Framework.Services
                 })
                 .ToList();
 
-            return Result.Success(files);
+            return Void;
         }
 
         /// <summary>查看指定 .bak 内容（rollback 前预览）</summary>
         public Result HistoryContent(string fileName)
         {
             if (string.IsNullOrEmpty(fileName) || fileName.Contains(".."))
-                return Result.Fail("非法文件名");
+                throw ApiException.BusinessRule("非法文件名");
 
             var path = Path.Combine(HistoryDir, fileName);
             if (!File.Exists(path))
-                return Result.Fail("历史文件不存在");
+                throw ApiException.BusinessRule("历史文件不存在");
 
-            return Result.Success(new { fileName, rawText = File.ReadAllText(path) });
+            return Void;
         }
 
         /// <summary>
@@ -204,18 +188,18 @@ namespace SB.Framework.Services
         public Result Rollback(string fileName, string? operatorName = null)
         {
             if (string.IsNullOrEmpty(fileName) || fileName.Contains(".."))
-                return Result.Fail("非法文件名");
+                throw ApiException.BusinessRule("非法文件名");
 
             var bakPath = Path.Combine(HistoryDir, fileName);
             if (!File.Exists(bakPath))
-                return Result.Fail("历史文件不存在");
+                throw ApiException.BusinessRule("历史文件不存在");
 
             string bakText;
             try { bakText = File.ReadAllText(bakPath); }
-            catch (Exception ex) { return Result.Fail($"读取 .bak 失败: {ex.Message}"); }
+            catch (Exception ex) { throw ApiException.BusinessRule($"读取 .bak 失败: {ex.Message}"); }
 
             try { JsonNode.Parse(bakText); }
-            catch (JsonException ex) { return Result.Fail($".bak JSON 格式错误（不能回滚）: {ex.Message}"); }
+            catch (JsonException ex) { throw ApiException.BusinessRule($".bak JSON 格式错误（不能回滚）: {ex.Message}"); }
 
             return Save(bakText, operatorName == null ? $"rollback:{fileName}" : $"{operatorName}（回滚 {fileName}）");
         }

@@ -24,7 +24,7 @@ namespace SB.Framework.Services
             {
                 var config = await GetActiveConfigAsync();
                 if (config == null)
-                    return Result.Fail("Google SMTP 未配置");
+                    throw ApiException.BusinessRule("Google SMTP 未配置");
 
                 var message = new MailMessage
                 {
@@ -44,12 +44,12 @@ namespace SB.Framework.Services
 
                 await client.SendMailAsync(message);
                 _logger.LogInformation("Google SMTP 邮件已发送至 {To}", to);
-                return Result.Success("邮件发送成功");
+                return Void;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Google SMTP 发送邮件到 {To} 失败", to);
-                return Result.Fail($"邮件发送失败: {ex.Message}");
+                throw ApiException.BusinessRule($"邮件发送失败: {ex.Message}");
             }
         }
 

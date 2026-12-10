@@ -54,14 +54,7 @@ public class AppSettingsController : Controller
         if (result.Code == 0 && req.Restart)
         {
             AppShutdownHelper.GracefulStop(_appLifetime);
-            return Result.Success(new
-            {
-                ((dynamic)result.Data!).path,
-                ((dynamic)result.Data!).size,
-                ((dynamic)result.Data!).savedAt,
-                restartScheduled = true,
-                message = "已保存，应用将在 1.5 秒后优雅重启",
-            });
+            return Void;
         }
         return result;
     }
@@ -75,10 +68,10 @@ public class AppSettingsController : Controller
     public async Task<Result> Upload(IFormFile file, [FromForm] bool restart = true)
     {
         if (file == null || file.Length == 0)
-            return Result.Fail("请选择文件");
+            throw ApiException.BusinessRule("请选择文件");
 
         if (!file.FileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-            return Result.Fail("仅支持 .json 文件");
+            throw ApiException.BusinessRule("仅支持 .json 文件");
 
         string text;
         using (var reader = new StreamReader(file.OpenReadStream()))
@@ -91,7 +84,7 @@ public class AppSettingsController : Controller
         if (result.Code == 0 && restart)
         {
             AppShutdownHelper.GracefulStop(_appLifetime);
-            return Result.Success(new { restartScheduled = true, message = "已上传保存，应用将在 1.5 秒后优雅重启" });
+            return Void;
         }
         return result;
     }
@@ -120,7 +113,7 @@ public class AppSettingsController : Controller
         if (result.Code == 0 && req.Restart)
         {
             AppShutdownHelper.GracefulStop(_appLifetime);
-            return Result.Success(new { restartScheduled = true, message = $"已回滚到 {req.FileName}，应用将在 1.5 秒后优雅重启" });
+            return Void;
         }
         return result;
     }

@@ -48,9 +48,9 @@ namespace SB.Feature.BackupReceive
             CancellationToken ct)
         {
             if (file == null || file.Length == 0)
-                return Result.Fail("上传文件不能为空");
+                throw ApiException.BusinessRule("上传文件不能为空");
             if (string.IsNullOrWhiteSpace(productEn))
-                return Result.Fail("productEn 不能为空");
+                throw ApiException.BusinessRule("productEn 不能为空");
 
             // 净化路径段，避免目录穿越
             var safeProductEn = SanitizePathSegment(productEn);
@@ -125,7 +125,7 @@ namespace SB.Feature.BackupReceive
             _logger.LogInformation("BackupReceive: 接收备份 {Product} from {Ip} ({Size} bytes) → {Path}",
                 productEn, clientIp, file.Length, relativePath);
 
-            return Result.Success(new { record.Id, record.FilePath, record.FileSize });
+            return Void;
         }
 
         /// <summary>按产品聚合：每行一个产品 + 备份次数 / 总大小 / 最近备份时间 / Logo</summary>
@@ -169,7 +169,7 @@ namespace SB.Feature.BackupReceive
                 };
             }).ToList();
 
-            return Result.Success(data);
+            return Void;
         }
 
         /// <summary>单产品的备份记录列表（分页，按接收时间倒序）</summary>
@@ -181,7 +181,7 @@ namespace SB.Feature.BackupReceive
                 .Count(out var total)
                 .Page(page, pageSize)
                 .ToList();
-            return Result.Page(data, total);
+            return PagedResult<object>.From(data, total);
         }
 
         /// <summary>按 Id 取单条（供下载接口拿文件路径）</summary>
@@ -198,7 +198,7 @@ namespace SB.Feature.BackupReceive
         public Result DeleteByAdmin(int id)
         {
             var record = _fsql.Select<BackupRemoteRecord>().Where(c => c.Id == id).First();
-            if (record == null) return Result.Fail("备份记录不存在");
+            if (record == null) throw ApiException.BusinessRule("备份记录不存在");
 
             // 删磁盘文件（失败不影响 DB 删除）
             try
@@ -215,7 +215,7 @@ namespace SB.Feature.BackupReceive
             _fsql.Delete<BackupRemoteRecord>().Where(c => c.Id == id).ExecuteAffrows();
             _logger.LogInformation("BackupReceive: admin 删除备份 Id={Id} {Product}/{File}",
                 id, record.ProductEn, record.FileName);
-            return Result.Success("删除成功");
+            return Void;
         }
 
         private static readonly Regex SafeSegmentRegex = new(@"[^a-zA-Z0-9._-]");

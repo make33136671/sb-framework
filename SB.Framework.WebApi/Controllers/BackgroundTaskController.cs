@@ -21,7 +21,7 @@ namespace SB.Framework.WebApi.Controllers
         public Result List()
         {
             var tasks = _taskManager.GetAllTasks();
-            return Result.Success(tasks);
+            return Void;
         }
 
         [HttpPost]
@@ -30,9 +30,9 @@ namespace SB.Framework.WebApi.Controllers
             try
             {
                 await _taskManager.StartTask(name);
-                return Result.Success($"任务 '{name}' 已启动");
+                return Void;
             }
-            catch (Exception ex) { return Result.Fail(ex.Message); }
+            catch (Exception ex) { throw ApiException.BusinessRule(ex.Message); }
         }
 
         [HttpPost]
@@ -41,9 +41,9 @@ namespace SB.Framework.WebApi.Controllers
             try
             {
                 await _taskManager.StopTask(name);
-                return Result.Success($"任务 '{name}' 已停止");
+                return Void;
             }
-            catch (Exception ex) { return Result.Fail(ex.Message); }
+            catch (Exception ex) { throw ApiException.BusinessRule(ex.Message); }
         }
 
         [HttpPost]
@@ -52,9 +52,9 @@ namespace SB.Framework.WebApi.Controllers
             try
             {
                 await _taskManager.RestartTask(name);
-                return Result.Success($"任务 '{name}' 已重启");
+                return Void;
             }
-            catch (Exception ex) { return Result.Fail(ex.Message); }
+            catch (Exception ex) { throw ApiException.BusinessRule(ex.Message); }
         }
 
         /// <summary>
@@ -66,11 +66,11 @@ namespace SB.Framework.WebApi.Controllers
             try
             {
                 var (ok, error) = await _taskManager.RunOnce(name);
-                return ok
-                    ? Result.Success($"任务 '{name}' 手动执行成功")
-                    : Result.Fail($"任务 '{name}' 执行失败: {error}");
+                if (!ok)
+                    throw ApiException.BusinessRule($"任务 '{name}' 执行失败: {error}");
+                return Void;
             }
-            catch (Exception ex) { return Result.Fail(ex.Message); }
+            catch (Exception ex) { throw ApiException.BusinessRule(ex.Message); }
         }
 
         [HttpGet]
@@ -81,7 +81,7 @@ namespace SB.Framework.WebApi.Controllers
                 .OrderByDescending(l => l.CreatedTime)
                 .Take(limit)
                 .ToList();
-            return Result.Success(logs);
+            return Void;
         }
 
         [HttpGet]
@@ -95,7 +95,7 @@ namespace SB.Framework.WebApi.Controllers
             query = query.OrderByDescending(l => l.CreatedTime);
 
             var logs = query.Count(out long dataCount).Page(page, pageSize).ToList();
-            return Result.Page(logs, dataCount);
+            return PagedResult<object>.From(logs, dataCount);
         }
 
         [HttpPost]
@@ -104,9 +104,9 @@ namespace SB.Framework.WebApi.Controllers
             try
             {
                 await _taskManager.ReloadParameters(name);
-                return Result.Success($"任务 '{name}' 参数已重载");
+                return Void;
             }
-            catch (Exception ex) { return Result.Fail(ex.Message); }
+            catch (Exception ex) { throw ApiException.BusinessRule(ex.Message); }
         }
     }
 }

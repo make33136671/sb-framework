@@ -36,7 +36,7 @@ namespace SB.Framework.Services
             // 优化: 使用 JOIN 替代循环查询，避免 N+1 问题
             if (!roles.Any())
             {
-                return Result.Page(new List<object>(), dataCount);
+                return PagedResult<object>.From(new List<object>(), dataCount);
             }
 
             var roleIds = roles.Select(r => r.Id).ToList();
@@ -86,14 +86,14 @@ namespace SB.Framework.Services
                 };
             }).ToList();
 
-            return Result.Page(data, dataCount);
+            return PagedResult<object>.From(data, dataCount);
         }
 
         public virtual Result QueryAdminRole(string key = "")
         {
             var query = Select;
             var data = query.OrderBy(c => c.Id).Count(out long dataCount).ToList();
-            return Result.Page(data, dataCount);
+            return PagedResult<object>.From(data, dataCount);
         }
 
         public virtual Result Create(AdminRole role)
@@ -103,13 +103,13 @@ namespace SB.Framework.Services
                 var result = this.ExecuteInTransaction(uow =>
                 {
                     if (this.Any(c => c.Name == role.Name))
-                        return Result.Fail("名称已存在!");
+                        throw ApiException.BusinessRule("名称已存在!");
 
                     if (this.Any(c => c.RoleKey == role.RoleKey))
-                        return Result.Fail("角色Key已存在!");
+                        throw ApiException.BusinessRule("角色Key已存在!");
 
                     role = this.Insert(role);
-                    return Result.Success("管理员角色添加成功!", role);
+                    return role;
                 }, _logger);
 
                 return result;
@@ -117,7 +117,7 @@ namespace SB.Framework.Services
             catch (Exception ex)
             {
                 _logger.LogError($"添加角色失败，数据操作异常，异常信息:{ex.Message}");
-                return Result.Fail("添加角色失败，数据操作异常!");
+                throw ApiException.BusinessRule("添加角色失败，数据操作异常!");
             }
         }
 
@@ -131,10 +131,10 @@ namespace SB.Framework.Services
 
             if (count <= 0)
             {
-                return Result.Fail("管理员角色更新失败!");
+                throw ApiException.BusinessRule("管理员角色更新失败!");
             }
 
-            return Result.Success("管理员角色更新成功!", adminRole);
+            return adminRole;
         }
 
         /// <summary>
@@ -144,7 +144,7 @@ namespace SB.Framework.Services
         {
             if (id == 1)
             {
-                return Result.Fail("超级管理员角色不允许删除!");
+                throw ApiException.BusinessRule("超级管理员角色不允许删除!");
             }
 
             try
@@ -154,7 +154,7 @@ namespace SB.Framework.Services
                     AdminRole role = this.Select.Where(c => c.Id == id).ForUpdate().First();
 
                     if (role == null)
-                        return Result.Fail("管理员角色不存在,删除失败!");
+                    throw ApiException.BusinessRule("管理员角色不存在");
 
                     role.IsDeleted = true;
                     int count = this.UpdateDiy.UpdateColumns(c => new { c.IsDeleted })
@@ -163,7 +163,7 @@ namespace SB.Framework.Services
                     if (count <= 0)
                         throw new Exception("角色伪删除失败!");
 
-                    return Result.Success("删除管理员角色成功!");
+                    return Void;
                 }, _logger);
 
                 return result;
@@ -171,7 +171,7 @@ namespace SB.Framework.Services
             catch (Exception ex)
             {
                 _logger.LogError($"删除管理员角色失败: {ex.Message}");
-                return Result.Fail("删除管理员角色失败，数据操作异常!");
+                throw ApiException.BusinessRule("删除管理员角色失败，数据操作异常!");
             }
         }
 
@@ -181,10 +181,10 @@ namespace SB.Framework.Services
 
             if (adminRole == null)
             {
-                return Result.Fail("查询的管理员角色不存在,请确认操作是否正确!");
+                    throw ApiException.BusinessRule("查询的管理员角色不存在");
             }
 
-            return Result.Success(adminRole);
+            return Void;
         }
     }
 }

@@ -36,11 +36,11 @@ namespace SB.Framework.Services
         public async Task<Result> SendVerificationCodeAsync(string email, VerificationCodeType type)
         {
             if (!IsValidEmail(email))
-                return Result.Fail("邮箱格式不正确");
+                throw ApiException.BusinessRule("邮箱格式不正确");
 
             var (allowed, message) = _rateLimitService.CheckSendLimit(email);
             if (!allowed)
-                return Result.Fail(message ?? "发送过于频繁");
+                throw ApiException.BusinessRule(message ?? "发送过于频繁");
 
             try
             {
@@ -113,14 +113,14 @@ namespace SB.Framework.Services
                         .ExecuteAffrowsAsync();
                 }
 
-                return result.Code == 0
-                    ? Result.Success("验证码已发送")
-                    : Result.Fail($"验证码发送失败: {result.Message}");
+                if (result.Code != 0)
+                    throw ApiException.BusinessRule($"验证码发送失败: {result.Message}");
+                return Void;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "发送验证码到 {Email} 失败", email);
-                return Result.Fail($"发送验证码失败: {ex.Message}");
+                throw ApiException.BusinessRule($"发送验证码失败: {ex.Message}");
             }
         }
 
@@ -140,11 +140,11 @@ namespace SB.Framework.Services
                     .FirstAsync();
 
                 if (verificationCode == null)
-                    return Result.Fail("验证码无效或已过期");
+                    throw ApiException.BusinessRule("验证码无效或已过期");
 
                 var (allowed, message) = _rateLimitService.CheckVerifyLimit(verificationCode.Id);
                 if (!allowed)
-                    return Result.Fail(message ?? "验证次数过多");
+                    throw ApiException.BusinessRule(message ?? "验证次数过多");
 
                 // 验证成功: 标记为已使用（保留审计记录）
                 verificationCode.IsUsed = true;
@@ -156,12 +156,12 @@ namespace SB.Framework.Services
                     .ExecuteAffrowsAsync();
 
                 _logger.LogInformation("邮箱 {Email} 验证码验证成功", email);
-                return Result.Success("验证成功");
+                return Void;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "验证 {Email} 验证码失败", email);
-                return Result.Fail($"验证失败: {ex.Message}");
+                throw ApiException.BusinessRule($"验证失败: {ex.Message}");
             }
         }
 

@@ -56,7 +56,7 @@ namespace SB.Feature.AccessToken.Services
             return eval.Outcome switch
             {
                 ApiKeyOutcome.Authenticated => ApiKeyAuthResult.Authenticated(BuildPrincipal(eval, schemeName), eval.FullAccess),
-                ApiKeyOutcome.Invalid => ApiKeyAuthResult.Invalid(eval.Reason ?? "无效的 API Key"),
+                ApiKeyOutcome.Invalid => ApiKeyAuththrow ApiException.Unauthorized(eval.Reason ?? "无效的 API Key"),
                 _ => ApiKeyAuthResult.NotPresent,
             };
         }

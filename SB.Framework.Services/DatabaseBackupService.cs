@@ -61,7 +61,7 @@ namespace SB.Framework.Services
             var db = AppGlobal.AppSettings.DbConfig;
             var ext = Path.GetExtension(originalFileName ?? "").ToLowerInvariant();
             if (ext != ".zip" && ext != ".sql")
-                return Result.Fail("只接受 .zip（内含 .sql 备份）或 .sql 文件");
+                throw ApiException.BusinessRule("只接受 .zip（内含 .sql 备份）或 .sql 文件");
 
             Directory.CreateDirectory(BackupDir);
 
@@ -86,7 +86,7 @@ namespace SB.Framework.Services
                 }
 
                 if (uploadedSize == 0)
-                    return Result.Fail("上传文件为空");
+                    throw ApiException.BusinessRule("上传文件为空");
 
                 // 2. 取出 .sql 内容（zip 解压 / 裸 sql 直接用）
                 var sqlPath = Path.Combine(tempDir, "content.sql");
@@ -97,7 +97,7 @@ namespace SB.Framework.Services
                         !string.IsNullOrEmpty(e.Name) &&
                         e.Name.EndsWith(".sql", StringComparison.OrdinalIgnoreCase));
                     if (entry == null)
-                        return Result.Fail("zip 内未找到 .sql 备份文件，请上传系统导出的备份包");
+                        throw ApiException.BusinessRule("zip 内未找到 .sql 备份文件，请上传系统导出的备份包");
                     entry.ExtractToFile(sqlPath, overwrite: true);
                 }
                 else
@@ -106,15 +106,14 @@ namespace SB.Framework.Services
                 }
 
                 if (!File.Exists(sqlPath) || new FileInfo(sqlPath).Length == 0)
-                    return Result.Fail("备份内的 .sql 文件为空");
+                    throw ApiException.BusinessRule("备份内的 .sql 文件为空");
 
                 // 3. 方言校验（跨库导入必然失败，提前拦截并说明原因）
                 var detected = DetectSqlDialect(sqlPath);
                 if (detected == "unknown")
-                    return Result.Fail("无法识别备份文件的数据库方言，请确认是 mysqldump 或 pg_dump 导出的备份");
+                    throw ApiException.BusinessRule("无法识别备份文件的数据库方言，请确认是 mysqldump 或 pg_dump 导出的备份");
                 if (!string.Equals(detected, _backupTool.Dialect, StringComparison.OrdinalIgnoreCase))
-                    return Result.Fail(
-                        $"备份文件是 {detected} 格式，当前数据库是 {_backupTool.Dialect}，" +
+                    throw ApiException.BusinessRule($"备份文件是 {detected} 格式，当前数据库是 {_backupTool.Dialect}，" +
                         $"两者 SQL 不兼容，无法恢复。请用 {_backupTool.DumpToolName} 导出的备份。");
 
                 // 4. 以标准命名落盘：<dbName>_<yyyyMMdd_HHmmss>.zip
@@ -167,24 +166,12 @@ namespace SB.Framework.Services
                     "备份文件导入成功: {FileName}，原始名 {Original}，大小 {Size}bytes，方言 {Dialect}，操作人 {Operator}",
                     zipFileName, originalFileName, fi.Length, detected, operatorName);
 
-                return Result.Success(new
-                {
-                    record.Id,
-                    record.FileName,
-                    record.FilePath,
-                    record.FileSize,
-                    record.CreatedBy,
-                    record.CreatedTime,
-                    record.Md5,
-                    detectedDialect = detected,
-                    sourceMd5,
-                    message = "备份已导入备份记录，可在列表中点击「恢复」执行还原",
-                });
+                return Void;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "备份文件导入异常: {Original}", originalFileName);
-                return Result.Fail($"备份导入失败: {ex.Message}");
+                throw ApiException.BusinessRule($"备份导入失败: {ex.Message}");
             }
             finally
             {
@@ -240,7 +227,7 @@ namespace SB.Framework.Services
             if (!IsAutoBackupEnabled())
             {
                 _logger.LogInformation("自动备份已关闭（backup_auto_enabled=false），跳过本次备份，调用方 {CreatedBy}", createdBy);
-                return Result.Success(AutoBackupDisabledMessage, new { skipped = true, reason = "backup_auto_enabled=false" });
+                return new { skipped = true, reason = "backup_auto_enabled=false" };
             }
 
             // 直接 await CreateBackupAsync,IBackupTool.DumpAsync 内部已经全部走 async Process API
@@ -373,30 +360,7 @@ namespace SB.Framework.Services
             }
             catch { /* 备份表不存在或异常时忽略 */ }
 
-            return Result.Success(new
-            {
-                dbType = db.DbType,                       // 配置的类型 "MySql"/"PostgreSql"
-                dialect = _fsql.Ado.DataType.ToString(),  // FreeSql 实际方言
-                server = $"{db.Server}:{db.Port}",
-                database = db.Database,
-                // 新字段(跟具体 DB 解耦)
-                dumpToolName = _backupTool.DumpToolName,
-                restoreToolName = _backupTool.RestoreToolName,
-                dumpToolAvailable = dumpAvailable,
-                restoreToolAvailable = restoreAvailable,
-                dumpToolVersion = dumpVersion,
-                // 旧字段(向后兼容,语义跟新名一致;旧前端不改也能跑)
-                available = dumpAvailable,
-                version = dumpVersion,
-                mysqlClientAvailable = restoreAvailable,
-                serverVersion = meta.ServerVersion,
-                charSet = meta.CharSet,
-                collation = meta.Collation,
-                tableCount = meta.TableCount,
-                totalSize = meta.TotalSize,
-                totalRows = meta.TotalRows,
-                lastBackupTime,
-            });
+            return Void;
         }
 
         /// <summary>
@@ -501,7 +465,7 @@ namespace SB.Framework.Services
             var skip = Math.Max(0, (page - 1) * pageSize);
             var items = sorted.Skip(skip).Take(pageSize).ToList();
 
-            return Result.Page(items, total);
+            return PagedResult<object>.From(items, total);
         }
 
         /// <summary>
@@ -596,7 +560,7 @@ namespace SB.Framework.Services
                 {
                     if (File.Exists(sqlFilePath)) File.Delete(sqlFilePath);
                     _logger.LogError("{Tool} 失败: {Error}", _backupTool.DumpToolName, stderr);
-                    return Result.Fail($"{_backupTool.DumpToolName} 执行失败: {stderr}");
+                    throw ApiException.BusinessRule($"{_backupTool.DumpToolName} 执行失败: {stderr}");
                 }
 
                 // 2. 压缩为 zip
@@ -639,16 +603,7 @@ namespace SB.Framework.Services
                 _logger.LogInformation("数据库备份成功: {FileName}, 大小: {Size}bytes, 耗时: {Duration}ms, 操作人: {CreatedBy}",
                     zipFileName, fileInfo.Length, sw.ElapsedMilliseconds, createdBy);
 
-                return Result.Success(new
-                {
-                    record.Id,
-                    record.FileName,
-                    record.FilePath,
-                    record.FileSize,
-                    record.Duration,
-                    record.CreatedBy,
-                    record.CreatedTime
-                });
+                return Void;
             }
             catch (Exception ex)
             {
@@ -657,7 +612,7 @@ namespace SB.Framework.Services
                 if (File.Exists(sqlFilePath)) File.Delete(sqlFilePath);
                 if (File.Exists(zipFilePath)) File.Delete(zipFilePath);
                 _logger.LogError(ex, "数据库备份异常");
-                return Result.Fail($"备份失败: {ex.Message}");
+                throw ApiException.BusinessRule($"备份失败: {ex.Message}");
             }
         }
 
@@ -708,11 +663,11 @@ namespace SB.Framework.Services
         public virtual async Task<Result> ValidateBackupFileAsync(int id, CancellationToken ct = default)
         {
             var entity = Select.Where(c => c.Id == id).First();
-            if (entity == null) return Result.Fail("备份记录不存在");
+            if (entity == null) throw ApiException.BusinessRule("备份记录不存在");
 
             var fullPath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot",
                 entity.FilePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(fullPath)) return Result.Fail("备份文件不存在");
+            if (!File.Exists(fullPath)) throw ApiException.BusinessRule("备份文件不存在");
 
             var tempDir = Path.Combine(Path.GetTempPath(), $"sb_validate_{Guid.NewGuid():N}");
             Directory.CreateDirectory(tempDir);
@@ -724,35 +679,26 @@ namespace SB.Framework.Services
                     var entry = zip.Entries.FirstOrDefault(e =>
                         !string.IsNullOrEmpty(e.Name) &&
                         e.Name.EndsWith(".sql", StringComparison.OrdinalIgnoreCase));
-                    if (entry == null) return Result.Fail("备份 zip 内未找到 .sql 文件");
+                    if (entry == null) throw ApiException.BusinessRule("备份 zip 内未找到 .sql 文件");
                     sqlPath = Path.Combine(tempDir, entry.Name);
                     entry.ExtractToFile(sqlPath, overwrite: true);
                 }
 
                 var size = new FileInfo(sqlPath).Length;
-                if (size == 0) return Result.Fail("备份内的 .sql 文件为空");
+                if (size == 0) throw ApiException.BusinessRule("备份内的 .sql 文件为空");
 
                 var detected = DetectSqlDialect(sqlPath);
-                if (detected == "unknown") return Result.Fail("无法识别备份的数据库方言");
+                if (detected == "unknown") throw ApiException.BusinessRule("无法识别备份的数据库方言");
                 if (!string.Equals(detected, _backupTool.Dialect, StringComparison.OrdinalIgnoreCase))
-                    return Result.Fail($"备份是 {detected} 格式，当前数据库是 {_backupTool.Dialect}，不兼容");
+                    throw ApiException.BusinessRule($"备份是 {detected} 格式，当前数据库是 {_backupTool.Dialect}，不兼容");
 
                 var restoreToolOk = await _backupTool.CheckRestoreToolAsync(ct);
-                return Result.Success(new
-                {
-                    id,
-                    fileName = entity.FileName,
-                    sqlSize = size,
-                    dialect = detected,
-                    restoreToolName = _backupTool.RestoreToolName,
-                    restoreToolAvailable = restoreToolOk,
-                    message = "校验通过，可以执行恢复",
-                });
+                return Void;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "备份文件校验异常: {Id}", id);
-                return Result.Fail($"校验失败: {ex.Message}");
+                throw ApiException.BusinessRule($"校验失败: {ex.Message}");
             }
             finally
             {
@@ -776,14 +722,14 @@ namespace SB.Framework.Services
             {
                 var entity = Select.Where(c => c.Id == id).First();
                 if (entity == null)
-                    return Result.Fail("备份记录不存在");
+                    throw ApiException.BusinessRule("备份记录不存在");
                 filePath = entity.FilePath;
                 fileName = entity.FileName;
             }
             else
             {
                 if (string.IsNullOrWhiteSpace(filePath))
-                    return Result.Fail("disk_only 备份必须提供 filePath");
+                    throw ApiException.BusinessRule("disk_only 备份必须提供 filePath");
                 fileName = Path.GetFileName(filePath);
             }
 
@@ -791,11 +737,11 @@ namespace SB.Framework.Services
                 filePath!.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
 
             if (!File.Exists(fullPath))
-                return Result.Fail("备份文件不存在，无法恢复");
+                throw ApiException.BusinessRule("备份文件不存在，无法恢复");
 
             // 1. 检查 restore 工具可用性(MySQL=mysql / PG=psql)
             if (!await _backupTool.CheckRestoreToolAsync(ct))
-                return Result.Fail($"{_backupTool.RestoreToolName} 客户端不可用,无法恢复");
+                throw ApiException.BusinessRule($"{_backupTool.RestoreToolName} 客户端不可用");
 
             // 2. 恢复前自动备份当前数据库(用作回退)
             var safetyTag = id > 0 ? $"#{id} {fileName}" : $"磁盘文件 {fileName}";
@@ -804,7 +750,7 @@ namespace SB.Framework.Services
             if (safety.Code != 0)
             {
                 _logger.LogError("恢复前自动备份失败，中止恢复");
-                return Result.Fail($"恢复前自动备份失败，已中止: {safety.Message}");
+                throw ApiException.BusinessRule($"恢复前自动备份失败，已中止: {safety.Message}");
             }
 
             // 3. 解压 zip 拿 sql 文件到临时目录
@@ -820,7 +766,7 @@ namespace SB.Framework.Services
                         !string.IsNullOrEmpty(e.Name) &&
                         e.Name.EndsWith(".sql", StringComparison.OrdinalIgnoreCase));
                     if (entryFile == null)
-                        return Result.Fail("备份 zip 内未找到 .sql 文件");
+                        throw ApiException.BusinessRule("备份 zip 内未找到 .sql 文件");
 
                     sqlPath = Path.Combine(tempDir, entryFile.Name);
                     entryFile.ExtractToFile(sqlPath, overwrite: true);
@@ -837,25 +783,19 @@ namespace SB.Framework.Services
                 if (!ok)
                 {
                     _logger.LogError("数据库恢复失败: {Error}", stderr);
-                    return Result.Fail($"{_backupTool.RestoreToolName} 导入失败: {stderr}");
+                    throw ApiException.BusinessRule($"{_backupTool.RestoreToolName} 导入失败: {stderr}");
                 }
 
                 _logger.LogWarning(
                     "数据库恢复成功: 从备份 {Tag}，耗时 {Duration}ms，操作人 {Operator}",
                     safetyTag, sw.ElapsedMilliseconds, operatorName);
 
-                return Result.Success(new
-                {
-                    duration = (int)sw.ElapsedMilliseconds,
-                    fromBackupId = id,
-                    fromFileName = fileName,
-                    safetyBackupMessage = "恢复前已自动备份当前数据库，可在备份记录中查看",
-                });
+                return Void;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "数据库恢复异常");
-                return Result.Fail($"恢复失败: {ex.Message}");
+                throw ApiException.BusinessRule($"恢复失败: {ex.Message}");
             }
             finally
             {
@@ -885,13 +825,13 @@ namespace SB.Framework.Services
             {
                 var entity = Select.Where(c => c.Id == id).First();
                 if (entity == null && string.IsNullOrWhiteSpace(targetPath))
-                    return Result.Fail("备份记录不存在!");
+                    throw ApiException.BusinessRule("备份记录不存在!");
                 if (entity != null) targetPath = entity.FilePath;
                 Delete(c => c.Id == id);
             }
             else if (string.IsNullOrWhiteSpace(targetPath))
             {
-                return Result.Fail("disk_only 删除必须提供 filePath");
+                throw ApiException.BusinessRule("disk_only 删除必须提供 filePath");
             }
 
             // 删除磁盘文件（如果还在）
@@ -909,7 +849,7 @@ namespace SB.Framework.Services
                 }
             }
 
-            return Result.Success("删除成功!");
+            return Void;
         }
     }
 }

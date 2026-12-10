@@ -33,7 +33,7 @@ namespace SB.Framework.Services
                 .Where(jm => jm.RoleId == roleId)
                 .ToList(jm => jm.MenuId);
 
-            return Result.Success("获取成功", menuIds);
+            return menuIds;
         }
 
         public virtual Result SetMenusForRole(int roleId, List<int> menuIds)
@@ -44,7 +44,7 @@ namespace SB.Framework.Services
 
             if (role == null)
             {
-                return Result.Fail("角色不存在");
+                throw ApiException.BusinessRule("角色不存在");
             }
 
             try
@@ -73,12 +73,12 @@ namespace SB.Framework.Services
                 _cacheService.RemoveByPrefix(CACHE_KEY_ADMIN_MENU_PREFIX);
                 _logger.LogInformation($"菜单权限缓存已清除 (角色菜单批量设置: RoleId={roleId}, MenuCount={menuIds?.Count ?? 0})");
 
-                return Result.Success($"成功为角色 [{role.Name}] 设置 {menuIds?.Count ?? 0} 个菜单权限");
+                return Void;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "设置角色菜单权限失败: RoleId={RoleId}", roleId);
-                return Result.Fail($"设置菜单权限失败: {ex.Message}");
+                throw ApiException.BusinessRule($"设置菜单权限失败: {ex.Message}");
             }
         }
 
@@ -90,7 +90,7 @@ namespace SB.Framework.Services
 
             if (exists)
             {
-                return Result.Fail("该角色已拥有此菜单权限");
+                throw ApiException.BusinessRule("该角色已拥有此菜单权限");
             }
 
             var roleMenu = new AdminRoleMenu
@@ -105,7 +105,7 @@ namespace SB.Framework.Services
             _cacheService.RemoveByPrefix(CACHE_KEY_ADMIN_MENU_PREFIX);
             _logger.LogInformation($"菜单权限缓存已清除 (角色菜单单个添加: RoleId={roleId}, MenuId={menuId})");
 
-            return Result.Success("添加菜单权限成功", roleMenu);
+            return roleMenu;
         }
 
         public virtual Result RemoveMenuFromRole(int roleId, int menuId)
@@ -114,14 +114,14 @@ namespace SB.Framework.Services
 
             if (count <= 0)
             {
-                return Result.Fail("移除失败，该权限不存在");
+                throw ApiException.BusinessRule("移除失败，该权限不存在");
             }
 
             // 清除所有管理员的菜单权限缓存
             _cacheService.RemoveByPrefix(CACHE_KEY_ADMIN_MENU_PREFIX);
             _logger.LogInformation($"菜单权限缓存已清除 (角色菜单单个移除: RoleId={roleId}, MenuId={menuId})");
 
-            return Result.Success("移除菜单权限成功");
+            return Void;
         }
 
         public virtual Result GetRolesByMenuId(int menuId)
@@ -134,14 +134,14 @@ namespace SB.Framework.Services
                 .Where(j => roleIds.Contains(j.Id))
                 .ToList();
 
-            return Result.Success("获取成功", roles);
+            return roles;
         }
 
         public virtual Result CopyMenuPermissions(int fromRoleId, int toRoleId)
         {
             if (fromRoleId == toRoleId)
             {
-                return Result.Fail("源角色和目标角色不能相同");
+                throw ApiException.BusinessRule("源角色和目标角色不能相同");
             }
 
             var menuIds = Select
@@ -150,7 +150,7 @@ namespace SB.Framework.Services
 
             if (!menuIds.Any())
             {
-                return Result.Fail("源角色没有任何菜单权限");
+                throw ApiException.BusinessRule("源角色没有任何菜单权限");
             }
 
             return SetMenusForRole(toRoleId, menuIds);
@@ -171,7 +171,7 @@ namespace SB.Framework.Services
                 .Include(jm => jm.Menu)
                 .ToList(jm => jm.Menu);
 
-            return Result.Success("获取成功", menus);
+            return menus;
         }
     }
 }

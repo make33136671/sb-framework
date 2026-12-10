@@ -156,14 +156,14 @@ namespace SB.Framework.Services
 
             if (admin == null)
             {
-                return Result.Fail("账号密码错误！");
+                throw ApiException.BusinessRule("账号密码错误！");
             }
 
             // 服务账号（仅供 API Key 使用）禁止密码登录 —— 纵深防御:即便其密码为随机不可匹配值，
             // 也直接以"账号密码错误"统一回应，不泄露账号存在性。
             if (admin.AccountType == AccountType.Service)
             {
-                return Result.Fail("账号密码错误！");
+                throw ApiException.BusinessRule("账号密码错误！");
             }
 
             if (!PasswordUtil.VerifyPassword(password, admin.Password))
@@ -179,26 +179,26 @@ namespace SB.Framework.Services
                     Status = 1,
                     CreateTime = AppTime.Now
                 }).ExecuteAffrows();
-                return Result.Fail("账号密码错误！");
+                throw ApiException.BusinessRule("账号密码错误！");
             }
 
             if (admin.Status != AdminStatus.Active)
             {
-                return Result.Fail("您的账号已被封锁！");
+                throw ApiException.BusinessRule("您的账号已被封锁！");
             }
 
             if (admin.AuthenticatorBindTime.HasValue)
             {
                 if (string.IsNullOrEmpty(totpCode))
                 {
-                    return Result.Fail("请输入谷歌验证码", 2);
+                    throw ApiException.BusinessRule("请输入谷歌验证码");
                 }
 
                 TwoFactorAuthenticator tfa = new TwoFactorAuthenticator();
                 bool result = tfa.ValidateTwoFactorPIN(admin.AuthenticatorKey, totpCode, 1);
                 if (!result)
                 {
-                    return Result.Fail("谷歌验证码错误！");
+                    throw ApiException.BusinessRule("谷歌验证码错误！");
                 }
             }
 
@@ -237,11 +237,7 @@ namespace SB.Framework.Services
             // 获取用户完整信息
             var userInfo = GetAdminInfo(admin);
 
-            return Result.Success(new
-            {
-                accessToken,
-                userInfo
-            });
+            return Void;
         }
 
         /// <summary>
@@ -249,25 +245,25 @@ namespace SB.Framework.Services
         /// </summary>
         public virtual Result Logout()
         {
-            return Result.Success("退出系统成功！");
+            return Void;
         }
 
         public virtual async Task<Result> GetInfoAsync()
         {
             int userId = _httpContextAccessor.HttpContext.User.Id();
-            if (userId <= 0) return Result.Fail("授权失效!");
+            if (userId <= 0) throw ApiException.BusinessRule("授权失效!");
 
             Admin admin = Select.Include(c => c.AdminRole).Where(c => c.Id == userId).First();
 
 
             if (admin == null)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             string homePath = _menuService.GetDefaultMenupathByUserId(admin.Id);
 
-            return Result.Success("获取管理员信息成功!", new
+            return new
             {
                 userId = admin.Id,
                 admin.Id,
@@ -281,7 +277,7 @@ namespace SB.Framework.Services
                 BindGoogle = admin.AuthenticatorBindTime.HasValue,
                 admin.AuthenticatorBindTime,
                 homePath = homePath
-            });
+            };
         }
 
         /// <summary>
@@ -292,29 +288,29 @@ namespace SB.Framework.Services
         {
             if (string.IsNullOrEmpty(avatar))
             {
-                return Result.Fail("头像地址不能为空!");
+                throw ApiException.BusinessRule("头像地址不能为空!");
             }
 
             int userId = _httpContextAccessor.HttpContext.User.Id();
-            if (userId <= 0) return Result.Fail("授权失效!");
+            if (userId <= 0) throw ApiException.BusinessRule("授权失效!");
 
             Admin admin = Select.Include(c => c.AdminRole).Where(c => c.Id == userId).First();
 
             if (admin == null)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             if (admin.Status != AdminStatus.Active)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             admin.Avatar = avatar;
 
             UpdateDiy.UpdateColumns(c => c.Avatar).SetSource(admin).ExecuteAffrows();
 
-            return Result.Success("修改头像成功!", GetAdminInfo(admin));
+            return GetAdminInfo(admin);
         }
 
         /// <summary>
@@ -323,28 +319,28 @@ namespace SB.Framework.Services
         public virtual async Task<Result> UpdateProfileAsync(string name, string nickname)
         {
             int userId = _httpContextAccessor.HttpContext.User.Id();
-            if (userId <= 0) return Result.Fail("授权失效!");
+            if (userId <= 0) throw ApiException.BusinessRule("授权失效!");
 
             Admin admin = Select.Include(c => c.AdminRole).Where(c => c.Id == userId).First();
 
             if (admin == null)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             if (admin.Status != AdminStatus.Active)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             if (!string.IsNullOrEmpty(name) && name.Length > 50)
             {
-                return Result.Fail("姓名长度不能超过50个字符!");
+                throw ApiException.BusinessRule("姓名长度不能超过50个字符!");
             }
 
             if (!string.IsNullOrEmpty(nickname) && nickname.Length > 50)
             {
-                return Result.Fail("昵称长度不能超过50个字符!");
+                throw ApiException.BusinessRule("昵称长度不能超过50个字符!");
             }
 
             admin.Name = name;
@@ -352,7 +348,7 @@ namespace SB.Framework.Services
 
             UpdateDiy.UpdateColumns(c => new { c.Name, c.Nickname }).SetSource(admin).ExecuteAffrows();
 
-            return Result.Success("修改资料成功!", GetAdminInfo(admin));
+            return GetAdminInfo(admin);
         }
 
         /// <summary>
@@ -364,33 +360,33 @@ namespace SB.Framework.Services
         {
             if (string.IsNullOrEmpty(oldPassword))
             {
-                return Result.Fail("数据异常,修改失败!");
+                    throw ApiException.BusinessRule("数据异常");
             }
 
             if (newPassword.Length < 6)
             {
-                return Result.Fail("请输入6位以上新密码!");
+                throw ApiException.BusinessRule("请输入6位以上新密码!");
             }
 
 
             int userId = _httpContextAccessor.HttpContext.User.Id();
-            if (userId <= 0) return Result.Fail("授权失效!");
+            if (userId <= 0) throw ApiException.BusinessRule("授权失效!");
 
             Admin admin = Select.Include(c => c.AdminRole).Where(c => c.Id == userId).First();
 
             if (admin == null)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             if (admin.Status != AdminStatus.Active)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             if (!PasswordUtil.VerifyPassword(oldPassword, admin.Password))
             {
-                return Result.Fail("旧密码错误!");
+                throw ApiException.BusinessRule("旧密码错误!");
             }
 
             admin.Password = PasswordUtil.EncryptPassword(newPassword);
@@ -398,7 +394,7 @@ namespace SB.Framework.Services
             UpdateDiy.UpdateColumns(c => c.Password).SetSource(admin).ExecuteAffrows();
 
 
-            return Result.Success("修改密码成功!", GetAdminInfo(admin));
+            return GetAdminInfo(admin);
         }
 
         /// <summary>
@@ -432,18 +428,18 @@ namespace SB.Framework.Services
         public virtual Result GetGoogleCodeQR()
         {
             int adminId = _httpContextAccessor.HttpContext.User.Id();
-            if (adminId <= 0) return Result.Fail("授权失效!");
+            if (adminId <= 0) throw ApiException.BusinessRule("授权失效!");
 
             Admin admin = Select.Where(c => c.Id == adminId).First();
 
             if (admin == null)
             {
-                return Result.Fail("管理员不存在！");
+                throw ApiException.BusinessRule("管理员不存在！");
             }
 
             if (admin.AuthenticatorBindTime.HasValue)
             {
-                return Result.Fail("管理员已绑定验证器，如果要重新绑定请先解除绑定！");
+                throw ApiException.BusinessRule("管理员已绑定验证器，如果要重新绑定请先解除绑定！");
             }
 
             admin.AuthenticatorKey = Guid.NewGuid().ToString("N").ToUpper();
@@ -456,11 +452,7 @@ namespace SB.Framework.Services
             string qrCodeImageUrl = setupInfo.QrCodeSetupImageUrl;
             string manualEntrySetupCode = setupInfo.ManualEntryKey;
 
-            return Result.Success(new
-            {
-                QRBase64 = setupInfo.QrCodeSetupImageUrl,
-                setupInfo.ManualEntryKey
-            });
+            return Void;
         }
 
         /// <summary>
@@ -474,23 +466,23 @@ namespace SB.Framework.Services
 
             if (admin == null)
             {
-                return Result.Fail("管理员不存在！");
+                throw ApiException.BusinessRule("管理员不存在！");
             }
 
             // 验证当前密码
             if (!PasswordUtil.VerifyPassword(password, admin.Password))
             {
-                return Result.Fail("当前密码错误！");
+                throw ApiException.BusinessRule("当前密码错误！");
             }
 
             if (string.IsNullOrEmpty(admin.AuthenticatorKey))
             {
-                return Result.Fail("管理员还没用生成绑定秘钥，请先获取绑定二维码！");
+                throw ApiException.BusinessRule("管理员还没用生成绑定秘钥，请先获取绑定二维码！");
             }
 
             if (admin.AuthenticatorBindTime.HasValue)
             {
-                return Result.Fail("管理员已绑定验证器，如果要重新绑定请先解除绑定！");
+                throw ApiException.BusinessRule("管理员已绑定验证器，如果要重新绑定请先解除绑定！");
             }
 
             // verify
@@ -501,10 +493,10 @@ namespace SB.Framework.Services
             {
                 admin.AuthenticatorBindTime = AppTime.Now;
                 this.UpdateDiy.UpdateColumns(c => c.AuthenticatorBindTime).SetSource(admin).ExecuteAffrows();
-                return Result.Success("绑定成功！");
+                return Void;
             }
 
-            return Result.Fail("谷歌验证码密码错误！");
+            throw ApiException.BusinessRule("谷歌验证码密码错误！");
         }
 
         /// <summary>
@@ -515,11 +507,7 @@ namespace SB.Framework.Services
             int adminId = _httpContextAccessor.HttpContext.User.Id();
             Admin admin = Select.Where(c => c.Id == adminId).First();
 
-            return Result.Success(new
-            {
-                admin.Username,
-                admin.AuthenticatorBindTime
-            });
+            return Void;
         }
 
         /// <summary>
@@ -528,42 +516,42 @@ namespace SB.Framework.Services
         public virtual Result UnbindGoogleCode(string totpCode, string password)
         {
             int adminId = _httpContextAccessor.HttpContext.User.Id();
-            if (adminId <= 0) return Result.Fail("授权失效!");
+            if (adminId <= 0) throw ApiException.BusinessRule("授权失效!");
 
             Admin admin = Select.Where(c => c.Id == adminId).First();
             if (admin == null)
             {
-                return Result.Fail("管理员不存在！");
+                throw ApiException.BusinessRule("管理员不存在！");
             }
 
             // 验证当前密码
             if (!PasswordUtil.VerifyPassword(password, admin.Password))
             {
-                return Result.Fail("当前密码错误！");
+                throw ApiException.BusinessRule("当前密码错误！");
             }
 
             if (!admin.AuthenticatorBindTime.HasValue)
             {
-                return Result.Fail("当前未绑定谷歌验证器！");
+                throw ApiException.BusinessRule("当前未绑定谷歌验证器！");
             }
 
             if (string.IsNullOrEmpty(totpCode))
             {
-                return Result.Fail("请输入谷歌验证码！");
+                throw ApiException.BusinessRule("请输入谷歌验证码！");
             }
 
             TwoFactorAuthenticator tfa = new TwoFactorAuthenticator();
             bool result = tfa.ValidateTwoFactorPIN(admin.AuthenticatorKey, totpCode, 1);
             if (!result)
             {
-                return Result.Fail("谷歌验证码错误！");
+                throw ApiException.BusinessRule("谷歌验证码错误！");
             }
 
             admin.AuthenticatorKey = null!;
             admin.AuthenticatorBindTime = null;
             this.UpdateDiy.UpdateColumns(c => new { c.AuthenticatorKey, c.AuthenticatorBindTime }).SetSource(admin).ExecuteAffrows();
 
-            return Result.Success("解绑谷歌验证器成功！");
+            return Void;
         }
 
         /// <summary>
@@ -572,40 +560,40 @@ namespace SB.Framework.Services
         public virtual Result ResetGoogleCode(int targetAdminId)
         {
             int currentAdminId = _httpContextAccessor.HttpContext.User.Id();
-            if (currentAdminId <= 0) return Result.Fail("授权失效!");
+            if (currentAdminId <= 0) throw ApiException.BusinessRule("授权失效!");
 
             Admin currentAdmin = Select.Include(c => c.AdminRole).Where(c => c.Id == currentAdminId).First();
             if (currentAdmin == null)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             if (currentAdmin.AdminRole?.RoleKey != "super")
             {
-                return Result.Fail("仅超级管理员可执行此操作！");
+                throw ApiException.BusinessRule("仅超级管理员可执行此操作！");
             }
 
             if (targetAdminId == currentAdminId)
             {
-                return Result.Fail("不能重置自己的谷歌验证器，请使用解绑功能！");
+                throw ApiException.BusinessRule("不能重置自己的谷歌验证器，请使用解绑功能！");
             }
 
             Admin targetAdmin = Select.Where(c => c.Id == targetAdminId).First();
             if (targetAdmin == null)
             {
-                return Result.Fail("目标管理员不存在！");
+                throw ApiException.BusinessRule("目标管理员不存在！");
             }
 
             if (!targetAdmin.AuthenticatorBindTime.HasValue)
             {
-                return Result.Fail("目标管理员未绑定谷歌验证器！");
+                throw ApiException.BusinessRule("目标管理员未绑定谷歌验证器！");
             }
 
             targetAdmin.AuthenticatorKey = null!;
             targetAdmin.AuthenticatorBindTime = null;
             this.UpdateDiy.UpdateColumns(c => new { c.AuthenticatorKey, c.AuthenticatorBindTime }).SetSource(targetAdmin).ExecuteAffrows();
 
-            return Result.Success("重置谷歌验证器成功！");
+            return Void;
         }
 
         #endregion
@@ -650,7 +638,7 @@ namespace SB.Framework.Services
             }
             );
 
-            return Result.Page(data, dataCount);
+            return PagedResult<object>.From(data, dataCount);
         }
 
         /// <summary>
@@ -660,14 +648,14 @@ namespace SB.Framework.Services
         {
             if (Select.Where(c => c.Username == admin.Username).Any())
             {
-                return Result.Fail("用户名已存在!");
+                throw ApiException.BusinessRule("用户名已存在!");
             }
 
             admin.CreatedTime = AppTime.Now;
             admin.LastOnlineTime = null;
             admin = this.Insert(admin);
 
-            return Result.Success("管理员添加成功!", admin);
+            return admin;
         }
 
         /// <summary>
@@ -677,7 +665,7 @@ namespace SB.Framework.Services
         {
             if (admin.Id == 1 && admin.Username != "admin")
             {
-                return Result.Fail("超级管理员用户名不允许修改!");
+                throw ApiException.BusinessRule("超级管理员用户名不允许修改!");
             }
 
             int count = this.UpdateDiy.UpdateColumns(c => new
@@ -694,10 +682,10 @@ namespace SB.Framework.Services
 
             if (count <= 0)
             {
-                return Result.Fail("管理员更新失败!");
+                throw ApiException.BusinessRule("管理员更新失败!");
             }
 
-            return Result.Success("管理员更新成功!", admin);
+            return admin;
         }
 
         /// <summary>
@@ -707,7 +695,7 @@ namespace SB.Framework.Services
         {
             if (id == 1)
             {
-                return Result.Fail("超级管理员不允许删除!");
+                throw ApiException.BusinessRule("超级管理员不允许删除!");
             }
 
             try
@@ -718,7 +706,7 @@ namespace SB.Framework.Services
 
                     if (admin == null)
                     {
-                        return Result.Fail("管理员不存在,删除失败!");
+                    throw ApiException.BusinessRule("管理员不存在");
                     }
 
                     admin.IsDeleted = true;
@@ -732,12 +720,12 @@ namespace SB.Framework.Services
                         throw new Exception("管理员伪删除更新数据为0条,逻辑异常!");
                     }
 
-                    return Result.Success("删除管理员成功!");
+                    return Void;
                 }, _logger);
             }
             catch (Exception)
             {
-                return Result.Fail("删除管理员失败，数据操作异常!");
+                throw ApiException.BusinessRule("删除管理员失败，数据操作异常!");
             }
         }
 
@@ -751,10 +739,10 @@ namespace SB.Framework.Services
 
             if (admin == null)
             {
-                return Result.Fail("查询的管理员不存在,请确认操作是否正确!");
+                    throw ApiException.BusinessRule("查询的管理员不存在");
             }
 
-            return Result.Success(admin);
+            return Void;
         }
 
         /// <summary>
@@ -766,10 +754,10 @@ namespace SB.Framework.Services
 
             if (admin == null)
             {
-                return Result.Fail("查询的管理员不存在,请确认操作是否正确!");
+                    throw ApiException.BusinessRule("查询的管理员不存在");
             }
 
-            return Result.Success(admin);
+            return Void;
         }
 
         /// <summary>
@@ -785,7 +773,7 @@ namespace SB.Framework.Services
             var currentUser = GetCurrentAdmin();
             if (currentUser == null)
             {
-                return Result.Fail("未登录或登录已过期");
+                throw ApiException.BusinessRule("未登录或登录已过期");
             }
 
             int roleId = currentUser.RoleId;
@@ -796,7 +784,7 @@ namespace SB.Framework.Services
             if (cachedMenus != null)
             {
                 _logger.LogDebug($"用户 {currentUser.Id} 的权限菜单从缓存读取");
-                return Result.Success(cachedMenus);
+                return Void;
             }
 
             // 缓存未命中，从数据库查询
@@ -809,7 +797,7 @@ namespace SB.Framework.Services
                 // 空菜单也缓存
                 var emptyMenus = new List<VbenMenu>();
                 _cacheService.Set(cacheKey, emptyMenus, TimeSpan.FromMinutes(30));
-                return Result.Success(emptyMenus);
+                return Void;
             }
 
             // 获取所有授权菜单及其父菜单（单次查询）
@@ -844,7 +832,7 @@ namespace SB.Framework.Services
             _cacheService.Set(cacheKey, menuList, TimeSpan.FromMinutes(30));
             _logger.LogInformation($"用户 {currentUser.Id} 的权限菜单已加载到缓存");
 
-            return Result.Success(menuList);
+            return Void;
         }
         #endregion
 
@@ -905,7 +893,7 @@ namespace SB.Framework.Services
                 }
             );
 
-            return Result.Page(data, dataCount);
+            return PagedResult<object>.From(data, dataCount);
         }
 
         /// <summary>
@@ -916,27 +904,27 @@ namespace SB.Framework.Services
             var currentUser = GetCurrentAdmin();
             if (currentUser == null)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             if (string.IsNullOrEmpty(admin.Username))
             {
-                return Result.Fail("用户名不能为空!");
+                throw ApiException.BusinessRule("用户名不能为空!");
             }
 
             if (string.IsNullOrEmpty(admin.Password))
             {
-                return Result.Fail("密码不能为空!");
+                throw ApiException.BusinessRule("密码不能为空!");
             }
 
             if (admin.Password.Length < 6)
             {
-                return Result.Fail("密码长度不能少于6位!");
+                throw ApiException.BusinessRule("密码长度不能少于6位!");
             }
 
             if (Select.Where(c => c.Username == admin.Username).Any())
             {
-                return Result.Fail("用户名已存在!");
+                throw ApiException.BusinessRule("用户名已存在!");
             }
 
             admin.CreatedTime = AppTime.Now;
@@ -944,7 +932,7 @@ namespace SB.Framework.Services
             admin.IsDeleted = false;
             admin = this.Insert(admin);
 
-            return Result.Success("管理员添加成功!", new
+            return new
             {
                 admin.Id,
                 admin.ParentId,
@@ -954,7 +942,7 @@ namespace SB.Framework.Services
                 admin.RoleId,
                 admin.Status,
                 admin.CreatedTime
-            });
+            };
         }
 
         /// <summary>
@@ -965,33 +953,33 @@ namespace SB.Framework.Services
             var currentUser = GetCurrentAdmin();
             if (currentUser == null)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             // 查询要编辑的管理员
             var targetUser = Select.Where(c => c.Id == admin.Id).First();
             if (targetUser == null)
             {
-                return Result.Fail("管理员不存在!");
+                throw ApiException.BusinessRule("管理员不存在!");
             }
 
             // 不能编辑超级管理员
             if (targetUser.Id == 1)
             {
-                return Result.Fail("超级管理员不允许修改!");
+                throw ApiException.BusinessRule("超级管理员不允许修改!");
             }
 
             admin.ParentId = targetUser.ParentId;
 
             if (string.IsNullOrEmpty(admin.Username))
             {
-                return Result.Fail("用户名不能为空!");
+                throw ApiException.BusinessRule("用户名不能为空!");
             }
 
             // 检查用户名是否重复（排除自己）
             if (Select.Where(c => c.Username == admin.Username && c.Id != admin.Id).Any())
             {
-                return Result.Fail("用户名已存在!");
+                throw ApiException.BusinessRule("用户名已存在!");
             }
 
             // 构建更新字段
@@ -1027,10 +1015,10 @@ namespace SB.Framework.Services
 
             if (count <= 0)
             {
-                return Result.Fail("管理员更新失败!");
+                throw ApiException.BusinessRule("管理员更新失败!");
             }
 
-            return Result.Success("管理员更新成功!");
+            return Void;
         }
 
         /// <summary>
@@ -1041,19 +1029,19 @@ namespace SB.Framework.Services
             var currentUser = GetCurrentAdmin();
             if (currentUser == null)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             // 不能删除超级管理员
             if (id == 1)
             {
-                return Result.Fail("超级管理员不允许删除!");
+                throw ApiException.BusinessRule("超级管理员不允许删除!");
             }
 
             // 不能删除自己
             if (id == currentUser.Id)
             {
-                return Result.Fail("不能删除自己!");
+                throw ApiException.BusinessRule("不能删除自己!");
             }
 
             try
@@ -1064,7 +1052,7 @@ namespace SB.Framework.Services
 
                     if (targetUser == null)
                     {
-                        return Result.Fail("管理员不存在,删除失败!");
+                    throw ApiException.BusinessRule("管理员不存在");
                     }
 
                     targetUser.IsDeleted = true;
@@ -1078,12 +1066,12 @@ namespace SB.Framework.Services
                         throw new Exception("管理员伪删除更新数据为0条,逻辑异常!");
                     }
 
-                    return Result.Success("删除管理员成功!");
+                    return Void;
                 }, _logger);
             }
             catch (Exception)
             {
-                return Result.Fail("删除管理员失败，数据操作异常!");
+                throw ApiException.BusinessRule("删除管理员失败，数据操作异常!");
             }
         }
 
@@ -1095,7 +1083,7 @@ namespace SB.Framework.Services
             var currentUser = GetCurrentAdmin();
             if (currentUser == null)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             var query = this.Select.Include(c => c.AdminRole);
@@ -1103,22 +1091,10 @@ namespace SB.Framework.Services
 
             if (admin == null)
             {
-                return Result.Fail("管理员不存在!");
+                throw ApiException.BusinessRule("管理员不存在!");
             }
 
-            return Result.Success(new
-            {
-                admin.Id,
-                admin.ParentId,
-                admin.Username,
-                admin.Name,
-                admin.Avatar,
-                admin.RoleId,
-                Role = admin.AdminRole?.Name,
-                admin.Status,
-                admin.CreatedTime,
-                admin.LastOnlineTime
-            });
+            return Void;
         }
 
         /// <summary>
@@ -1129,24 +1105,24 @@ namespace SB.Framework.Services
             var currentUser = GetCurrentAdmin();
             if (currentUser == null)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             if (string.IsNullOrEmpty(newPassword) || newPassword.Length < 6)
             {
-                return Result.Fail("新密码长度不能少于6位!");
+                throw ApiException.BusinessRule("新密码长度不能少于6位!");
             }
 
             // 不能重置超级管理员密码（除非自己是超级管理员）
             if (id == 1 && currentUser.Id != 1)
             {
-                return Result.Fail("无权限重置超级管理员密码!");
+                throw ApiException.BusinessRule("无权限重置超级管理员密码!");
             }
 
             var targetUser = Select.Where(c => c.Id == id).First();
             if (targetUser == null)
             {
-                return Result.Fail("管理员不存在!");
+                throw ApiException.BusinessRule("管理员不存在!");
             }
 
             targetUser.Password = PasswordUtil.EncryptPassword(newPassword);
@@ -1154,10 +1130,10 @@ namespace SB.Framework.Services
 
             if (count <= 0)
             {
-                return Result.Fail("密码重置失败!");
+                throw ApiException.BusinessRule("密码重置失败!");
             }
 
-            return Result.Success("密码重置成功!");
+            return Void;
         }
 
         /// <summary>
@@ -1168,25 +1144,25 @@ namespace SB.Framework.Services
             var currentUser = GetCurrentAdmin();
             if (currentUser == null)
             {
-                return Result.Fail("授权失效!");
+                throw ApiException.BusinessRule("授权失效!");
             }
 
             // 不能操作超级管理员
             if (id == 1)
             {
-                return Result.Fail("超级管理员状态不允许修改!");
+                throw ApiException.BusinessRule("超级管理员状态不允许修改!");
             }
 
             // 不能修改自己的状态
             if (id == currentUser.Id)
             {
-                return Result.Fail("不能修改自己的状态!");
+                throw ApiException.BusinessRule("不能修改自己的状态!");
             }
 
             var targetUser = Select.Where(c => c.Id == id).First();
             if (targetUser == null)
             {
-                return Result.Fail("管理员不存在!");
+                throw ApiException.BusinessRule("管理员不存在!");
             }
 
             targetUser.Status = targetUser.Status == AdminStatus.Active
@@ -1197,10 +1173,10 @@ namespace SB.Framework.Services
 
             if (count <= 0)
             {
-                return Result.Fail("状态切换失败!");
+                throw ApiException.BusinessRule("状态切换失败!");
             }
 
-            return Result.Success("状态切换成功!", new { targetUser.Status });
+            return new { targetUser.Status };
         }
 
         #endregion

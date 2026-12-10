@@ -32,7 +32,7 @@ public class SetupController : Controller
     [HttpGet]
     public Result Status()
     {
-        return Result.Success(new { installed = _setupService.IsInstalled() });
+        return Void;
     }
 
     /// <summary>
@@ -42,7 +42,7 @@ public class SetupController : Controller
     public Result DeployHints()
     {
         if (_setupService.IsInstalled())
-            return Result.Fail("系统已安装");
+            throw ApiException.BusinessRule("系统已安装");
         return _setupService.GetDeployHints();
     }
 
@@ -54,7 +54,7 @@ public class SetupController : Controller
         public Result TestDatabase([FromBody] DatabaseConfigDto config)
     {
         if (_setupService.IsInstalled())
-            return Result.Fail("系统已安装");
+            throw ApiException.BusinessRule("系统已安装");
 
         return _setupService.TestDatabaseConnection(config);
     }
@@ -67,7 +67,7 @@ public class SetupController : Controller
         public Result TestRedis([FromBody] RedisConfigDto config)
     {
         if (_setupService.IsInstalled())
-            return Result.Fail("系统已安装");
+            throw ApiException.BusinessRule("系统已安装");
 
         return _setupService.TestRedisConnection(config);
     }
@@ -82,7 +82,7 @@ public class SetupController : Controller
         public Result GenerateLogo([FromBody] SetupGenerateLogoRequest request)
     {
         if (_setupService.IsInstalled())
-            return Result.Fail("系统已安装");
+            throw ApiException.BusinessRule("系统已安装");
 
         return _setupService.GenerateLogo(request);
     }
@@ -95,7 +95,7 @@ public class SetupController : Controller
         public Result Install([FromBody] SetupRequest request)
     {
         if (_setupService.IsInstalled())
-            return Result.Fail("系统已安装");
+            throw ApiException.BusinessRule("系统已安装");
 
         var result = _setupService.Install(request);
 

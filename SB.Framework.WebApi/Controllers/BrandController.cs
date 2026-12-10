@@ -34,14 +34,9 @@ namespace SB.Framework.WebApi.Controllers
         {
             var spec = BrandIconGenerator.LoadSpec(StorageDir);
             if (spec == null)
-                return Result.Success(new { generated = false, spec = BrandIconGenerator.DefaultSpec(null, null) });
+                return Void;
 
-            return Result.Success(new
-            {
-                generated = true,
-                spec,
-                assets = ListAssets(),
-            });
+            return Void;
         }
 
         /// <summary>
@@ -56,7 +51,7 @@ namespace SB.Framework.WebApi.Controllers
         {
             var mono = (monogram ?? "").Trim().ToUpperInvariant();
             if (mono.Length is < 1 or > 3)
-                return Result.Fail("单字标必须是 1-3 个字符");
+                throw ApiException.BusinessRule("单字标必须是 1-3 个字符");
 
             var current = BrandIconGenerator.LoadSpec(StorageDir)
                 ?? BrandIconGenerator.DefaultSpec(null, null);
@@ -66,11 +61,7 @@ namespace SB.Framework.WebApi.Controllers
             current.GeneratedAt = AppTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
 
             var saved = BrandIconGenerator.GenerateAll(StorageDir, current);
-            return Result.Success(new
-            {
-                spec = saved,
-                assets = ListAssets(),
-            });
+            return Void;
         }
 
         /// <summary>打包下载 brand/ 目录（zip，含 SVG 原件 / PNG / brand.json）</summary>

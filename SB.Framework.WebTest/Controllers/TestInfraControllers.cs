@@ -19,7 +19,7 @@ public class TestCacheController : ControllerBase
 
     /// <summary>当前缓存 Provider(Memory/Redis/Null)</summary>
     [HttpGet, AllowAnonymous]
-    public Result Provider() => Result.Success(_cache.ProviderName);
+    public Result Provider() => Void;
 
     /// <summary>Set + Get(对象往返序列化)</summary>
     [HttpPost, AllowAnonymous]
@@ -27,7 +27,7 @@ public class TestCacheController : ControllerBase
     {
         _cache.Set(key, new { Value = value, WrittenAt = SB.Framework.Core.Util.AppTime.Now },
             TimeSpan.FromSeconds(expireSeconds));
-        return Result.Success($"已写入 {key}(expire {expireSeconds}s)", _cache.Get<object>(key));
+        return _cache.Get<object>(key);
     }
 
     /// <summary>Get(不存在返回默认值)</summary>
@@ -35,7 +35,7 @@ public class TestCacheController : ControllerBase
     public Result Get(string key)
     {
         var v = _cache.Get<object>(key);
-        return v == null ? Result.Fail($"'{key}' 不存在或已过期") : Result.Success(v);
+        return v == null ? throw ApiException.BusinessRule($"'{key}' 不存在或已过期") : Void;
     }
 
     /// <summary>精确 Remove</summary>
@@ -43,7 +43,7 @@ public class TestCacheController : ControllerBase
     public Result Remove([FromForm] string key)
     {
         _cache.Remove(key);
-        return Result.Success($"已移除 {key},再查应为空:{_cache.Get<object>(key) == null}");
+        return 再查应为空:{_cache.Get<object>(key) == null}";
     }
 
     /// <summary>按前缀批量移除</summary>
@@ -51,12 +51,12 @@ public class TestCacheController : ControllerBase
     public Result RemoveByPrefix([FromForm] string prefix)
     {
         _cache.RemoveByPrefix(prefix);
-        return Result.Success($"已按前缀 '{prefix}' 批量移除");
+        return Void;
     }
 
     /// <summary>前缀计数(Provider 支持时)</summary>
     [HttpGet, AllowAnonymous]
-    public Result CountByPrefix(string prefix) => Result.Success(_cache.CountByPrefix(prefix));
+    public Result CountByPrefix(string prefix) => Void;
 }
 
 /// <summary>
@@ -72,7 +72,7 @@ public class TestTaskController : ControllerBase
 
     /// <summary>全部任务(含框架内置 DatabaseBackup 与 WebTest 的 OrderTimeout)</summary>
     [HttpGet, AllowAnonymous]
-    public Result Tasks() => Result.Success("ok", _manager.GetAllTasks().Select(t => new
+    public Result Tasks() => _manager.GetAllTasks().Select(t => new
     {
         t.Name,
         t.DisplayName,
@@ -84,14 +84,14 @@ public class TestTaskController : ControllerBase
             r.Success,
             r.ErrorMessage,
         }).ToList(),
-    }));
+    });
 
     /// <summary>手动触发一次(绕过 Interval,验证任务体 + 熔断路径)</summary>
     [HttpPost, AllowAnonymous]
     public async Task<Result> RunOnce([FromForm] string name)
     {
         var (ok, error) = await _manager.RunOnce(name);
-        return ok ? Result.Success($"{name} 执行成功") : Result.Fail($"{name} 执行失败: {error}");
+        return ok ? Void : throw ApiException.BusinessRule($"{name} 执行失败: {error}");
     }
 
     /// <summary>启动任务(进入框架轮询调度)</summary>
@@ -99,7 +99,7 @@ public class TestTaskController : ControllerBase
     public async Task<Result> Start([FromForm] string name)
     {
         await _manager.StartTask(name);
-        return Result.Success($"{name} 已启动,状态 {_manager.GetTaskStatus(name)}");
+        return 状态 {_manager.GetTaskStatus(name)}";
     }
 
     /// <summary>停止任务</summary>
@@ -107,7 +107,7 @@ public class TestTaskController : ControllerBase
     public async Task<Result> Stop([FromForm] string name)
     {
         await _manager.StopTask(name);
-        return Result.Success($"{name} 已停止,状态 {_manager.GetTaskStatus(name)}");
+        return 状态 {_manager.GetTaskStatus(name)}";
     }
 
     /// <summary>任务日志(SYS_BackgroundTaskLog,验证 WriteTaskLog 落库)</summary>
@@ -120,6 +120,6 @@ public class TestTaskController : ControllerBase
             .OrderByDescending(l => l.Id)
             .Take(pageSize)
             .ToList();
-        return Result.Page(logs, logs.Count);
+        return PagedResult<object>.From(logs, logs.Count);
     }
 }

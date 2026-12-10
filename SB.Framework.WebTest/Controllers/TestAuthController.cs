@@ -20,7 +20,7 @@ public class TestHomeController : ControllerBase
 
     /// <summary>框架与测试台元信息(验证配置绑定/Swagger/时区初始化)</summary>
     [HttpGet, AllowAnonymous]
-    public Result Info() => Result.Success("ok", new
+    public Result Info() => new
     {
         Product = AppGlobal.AppSettings?.ProductCn,
         ProductEn = AppGlobal.AppSettings?.ProductEn,
@@ -29,7 +29,7 @@ public class TestHomeController : ControllerBase
         LoadedFeatures = FeatureRuntime.Catalog?.Features
             .Select(f => new { f.FeatureName, f.Enabled }).ToList(),
         Swagger = "/swagger",
-    });
+    };
 }
 
 /// <summary>
@@ -55,11 +55,11 @@ public class TestAuthController : ControllerBase
 
     /// <summary>受保护端点:无/错 token → 401;有效 token → 解析 Claims(验证 JwtAdmin 通道)</summary>
     [HttpGet, Authorize(AuthenticationSchemes = "JwtAdmin")]
-    public Result WhoAmI() => Result.Success("JWT 鉴权通过", new
+    public Result WhoAmI() => new
     {
         Username = User.FindFirst("Username")?.Value,
         Claims = User.Claims.Select(c => new { c.Type, c.Value }).ToList(),
-    });
+    };
 
     /// <summary>
     /// 认证通道探针:AllowAnonymous 端点上 JWT 是被动认证,这里演示主动 AuthenticateAsync ——
@@ -92,11 +92,11 @@ public class TestAuthController : ControllerBase
             }
         }
         var authHeader = http.Request.Headers.Authorization.ToString();
-        return Result.Success("请求已到达", new
+        return new
         {
             AuthorizationHeader = authHeader.Length > 12 ? $"{authHeader[..10]}..." : (authHeader == "" ? "(未携带)" : authHeader),
             Channel = channel,
             OperatorTag = operatorTag,
-        });
+        };
     }
 }

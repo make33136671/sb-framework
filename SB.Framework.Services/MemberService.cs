@@ -75,7 +75,7 @@ namespace SB.Framework.Services
 
             var members = query.Count(out long dataCount).Page(page, pageSize).ToList();
             if (members.Count == 0)
-                return Result.Page(new List<object>(), dataCount);
+                return PagedResult<object>.From(new List<object>(), dataCount);
 
             // 查询邀请人名称
             var parentIds = members.Where(m => m.ParentId.HasValue).Select(m => m.ParentId!.Value).Distinct().ToList();
@@ -103,7 +103,7 @@ namespace SB.Framework.Services
                 DirectInviteCount = directCountMap.ContainsKey(m.Id) ? directCountMap[m.Id] : 0,
             }).ToList();
 
-            return Result.Page(data, dataCount);
+            return PagedResult<object>.From(data, dataCount);
         }
 
         /// <summary>
@@ -113,7 +113,7 @@ namespace SB.Framework.Services
         {
             var root = Select.Where(c => c.Id == memberId).First();
             if (root == null)
-                return Result.Fail("用户不存在");
+                throw ApiException.BusinessRule("用户不存在");
 
             var descendants = Select
                 .Where(c => c.AncestryPath!.Contains($"/{memberId}/"))
@@ -128,20 +128,7 @@ namespace SB.Framework.Services
 
             var rootDirectCount = descendants.Count(d => d.ParentId == memberId);
 
-            return Result.Success(new
-            {
-                root = new
-                {
-                    root.Id, root.Username, root.Name, root.InvitationCode,
-                    root.CreatedTime, root.Status, DirectChildCount = rootDirectCount
-                },
-                descendants = descendants.Select(d => new
-                {
-                    d.Id, d.ParentId, d.Username, d.Name, d.InvitationCode,
-                    d.CreatedTime, d.Status,
-                    DirectChildCount = childCountMap.ContainsKey(d.Id) ? childCountMap[d.Id] : 0
-                }),
-            });
+            return Void;
         }
 
         /// <summary>
@@ -172,28 +159,28 @@ namespace SB.Framework.Services
                 IsLeaf = !childCounts.ContainsKey(m.Id),
             });
 
-            return Result.Success(data);
+            return Void;
         }
 
         public virtual Result Create(Member member)
         {
             var existing = Select.Where(c => c.Username == member.Username).First();
             if (existing != null)
-                return Result.Fail($"用户名 {member.Username} 已存在");
+                throw ApiException.BusinessRule($"用户名 {member.Username} 已存在");
 
             if (!string.IsNullOrEmpty(member.Password))
                 member.Password = PasswordUtil.EncryptPassword(member.Password);
 
             member.CreatedTime = AppTime.Now;
             member = Insert(member);
-            return Result.Success("创建成功", member);
+            return member;
         }
 
         public virtual Result Edit(Member member)
         {
             var existing = Select.Where(c => c.Id == member.Id).First();
             if (existing == null)
-                return Result.Fail("用户不存在");
+                throw ApiException.BusinessRule("用户不存在");
 
             existing.Name = member.Name;
             existing.Avatar = member.Avatar;
@@ -202,7 +189,7 @@ namespace SB.Framework.Services
             existing.RealNameStatus = member.RealNameStatus;
 
             Update(existing);
-            return Result.Success("更新成功");
+            return Void;
         }
 
         /// <summary>
@@ -212,11 +199,11 @@ namespace SB.Framework.Services
         {
             var member = Select.Where(c => c.Id == id).First();
             if (member == null)
-                return Result.Fail("用户不存在");
+                throw ApiException.BusinessRule("用户不存在");
 
             member.Password = PasswordUtil.EncryptPassword(newPassword);
             UpdateDiy.UpdateColumns(c => c.Password).SetSource(member).ExecuteAffrows();
-            return Result.Success("密码已重置");
+            return Void;
         }
 
         /// <summary>
@@ -226,7 +213,7 @@ namespace SB.Framework.Services
         {
             var member = Select.Where(c => c.Id == memberId).First();
             if (member == null)
-                return Result.Fail("用户不存在");
+                throw ApiException.BusinessRule("用户不存在");
 
             var ancestors = new List<object>();
             if (!string.IsNullOrEmpty(member.AncestryPath))
@@ -255,13 +242,7 @@ namespace SB.Framework.Services
 
             var totalDescendants = Select.Where(c => c.AncestryPath!.Contains($"/{memberId}/")).Count();
 
-            return Result.Success(new
-            {
-                member = new { member.Id, member.Username, member.Name, member.ParentId, member.AncestryPath },
-                ancestors,
-                children,
-                totalDescendants,
-            });
+            return Void;
         }
 
         /// <summary>
@@ -291,7 +272,7 @@ namespace SB.Framework.Services
                 c.Avatar,
             });
 
-            return Result.Success(list);
+            return Void;
         }
     }
 }

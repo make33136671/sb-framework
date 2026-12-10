@@ -40,14 +40,7 @@ namespace SB.Framework.WebApi.Controllers
         {
             var cfg = AppGlobal.AppSettings.UploadConfig;
             var host = _httpContextAccessor.HttpContext!.RequestHostWithScheme();
-            return Result.Success(new UploadConfigDto
-            {
-                MaxFileSizeMB = cfg.MaxFileSizeMB,
-                ChunkThresholdMB = cfg.ChunkThresholdMB,
-                MaxConcurrent = cfg.MaxConcurrent,
-                AllowedExtensions = cfg.AllowedExtensions,
-                UrlPrefix = host
-            });
+            return Void;
         }
 
         /// <summary>

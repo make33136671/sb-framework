@@ -24,19 +24,19 @@ namespace SB.Framework.Services
         public virtual Result Upload(IFormFile file, string subPath)
         {
             if (file == null || file.Length == 0)
-                return Result.Fail("请选择要上传的文件");
+                throw ApiException.BusinessRule("请选择要上传的文件");
 
             var config = AppGlobal.AppSettings.UploadConfig;
 
             var maxBytes = config.MaxFileSizeMB * 1024 * 1024;
             if (file.Length > maxBytes)
-                return Result.Fail($"文件大小不能超过 {config.MaxFileSizeMB}MB");
+                throw ApiException.BusinessRule($"文件大小不能超过 {config.MaxFileSizeMB}MB");
 
             var extension = Path.GetExtension(file.FileName);
             if (config.AllowedExtensions != null && config.AllowedExtensions.Count > 0)
             {
                 if (!config.AllowedExtensions.Any(e => e.Equals(extension, StringComparison.OrdinalIgnoreCase)))
-                    return Result.Fail($"不允许上传 {extension} 类型的文件");
+                    throw ApiException.BusinessRule($"不允许上传 {extension} 类型的文件");
             }
 
             // 物理根 = {ContentRoot}/wwwroot{UploadPath}[/{subPath}],默认 UploadPath="/storage/uploads/"
@@ -65,14 +65,14 @@ namespace SB.Framework.Services
             var ctx = _httpContextAccessor.HttpContext;
             var host = ctx != null ? ctx.RequestHostWithScheme() : string.Empty;
 
-            return Result.Success("上传成功", new
+            return new
             {
                 fileName = $"{relativePath}{storageKey}",
                 absfileName = $"{host}{relativePath}{storageKey}",
                 name = file.FileName,
                 size = file.Length,
                 storageKey
-            });
+            };
         }
     }
 }

@@ -55,8 +55,8 @@ public class TestOrderService : BaseCrudService<TestOrder>
     /// <summary>下单:生成单号 + 落库 + 失效统计缓存</summary>
     public virtual async Task<Result> CreateOrderAsync(string productName, decimal amount)
     {
-        if (string.IsNullOrWhiteSpace(productName)) return Result.Fail("商品名不能为空");
-        if (amount <= 0) return Result.Fail("金额必须大于 0(演示参数校验)");
+        if (string.IsNullOrWhiteSpace(productName)) throw ApiException.BusinessRule("商品名不能为空");
+        if (amount <= 0) throw ApiException.BusinessRule("金额必须大于 0(演示参数校验)");
 
         var operatorTag = await ResolveOperatorAsync();
         var order = new TestOrder
@@ -70,35 +70,35 @@ public class TestOrderService : BaseCrudService<TestOrder>
         };
         var id = (int)_db.Insert(order).ExecuteIdentity();
         _cache.Remove(StatsCacheKey);
-        return Result.Success("下单成功", Detail(id).Data);
+        return Detail(id).Data;
     }
 
     /// <summary>支付:Pending → Paid(演示业务状态机:非法流转拒绝)</summary>
     public virtual async Task<Result> PayAsync(int id)
     {
         var order = _db.Select<TestOrder>().Where(o => o.Id == id).First();
-        if (order == null) return Result.Fail($"订单 {id} 不存在(或已被软删)");
+        if (order == null) throw ApiException.BusinessRule($"订单 {id} 不存在(或已被软删)");
         if (order.Status != TestOrderStatus.Pending)
-            return Result.Fail($"状态机校验拒绝:当前 {order.Status},只有 Pending 可支付");
+            throw ApiException.BusinessRule($"状态机校验拒绝:当前 {order.Status});
         order.Status = TestOrderStatus.Paid;
         order.PaidAt = AppTime.UtcNow;
         _db.Update<TestOrder>().SetSource(order).ExecuteAffrows();
         _cache.Remove(StatsCacheKey);
-        return Result.Success($"支付成功,操作人 {await ResolveOperatorAsync()}", order);
+        return 操作人 {await ResolveOperatorAsync()}";
     }
 
     /// <summary>用户取消:仅 Pending 可取消</summary>
     public virtual async Task<Result> CancelAsync(int id, string reason)
     {
         var order = _db.Select<TestOrder>().Where(o => o.Id == id).First();
-        if (order == null) return Result.Fail($"订单 {id} 不存在(或已被软删)");
+        if (order == null) throw ApiException.BusinessRule($"订单 {id} 不存在(或已被软删)");
         if (order.Status != TestOrderStatus.Pending)
-            return Result.Fail($"状态机校验拒绝:当前 {order.Status},只有 Pending 可取消");
+            throw ApiException.BusinessRule($"状态机校验拒绝:当前 {order.Status});
         order.Status = TestOrderStatus.Cancelled;
         order.CloseReason = string.IsNullOrWhiteSpace(reason) ? "用户主动取消" : reason;
         _db.Update<TestOrder>().SetSource(order).ExecuteAffrows();
         _cache.Remove(StatsCacheKey);
-        return Result.Success("取消成功", order);
+        return order;
     }
 
     /// <summary>订单列表(BaseCrudService 排序 + 分页助手组合;支持 field/order 排序)</summary>
@@ -111,7 +111,7 @@ public class TestOrderService : BaseCrudService<TestOrder>
         var hit = _cache.Get<string>($"{StatsCacheKey}:hit");
         var cached = _cache.Get<object>(StatsCacheKey);
         if (cached != null)
-            return Result.Success($"缓存命中(上次写入距今标记:{hit})", cached);
+            return cached;
 
         var stats = _db.Select<TestOrder>()
             .GroupBy(o => o.Status)
@@ -124,7 +124,7 @@ public class TestOrderService : BaseCrudService<TestOrder>
         };
         _cache.Set(StatsCacheKey, data, TimeSpan.FromSeconds(5));
         _cache.Set($"{StatsCacheKey}:hit", AppTime.Now.ToString("HH:mm:ss.fff"), TimeSpan.FromSeconds(5));
-        return Result.Success("缓存未命中,已实时计算并写入(5 秒后过期,可再点一次对比)", data);
+        return 已实时计算并写入(5 秒后过期,可再点一次对比)";
     }
 
     public const string StatsCacheKey = "webtest:order:stats";

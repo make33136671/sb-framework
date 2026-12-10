@@ -148,11 +148,7 @@ public class TestFlowController : ControllerBase
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var result = await executor.RunAsync(graph, modules);
         sw.Stop();
-        return Result.Success($"{scene} 执行完成({sw.ElapsedMilliseconds}ms),预期 {expect}", new
-        {
-            FinalVariables = result.Variables,
-            Steps = result.Steps,
-        });
+        return 预期 {expect}";
     }
 }
 

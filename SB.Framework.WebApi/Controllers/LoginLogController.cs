@@ -30,7 +30,7 @@ namespace SB.Framework.WebApi.Controllers
             query = query.OrderByDescending(l => l.CreateTime);
 
             var logs = query.Count(out long dataCount).Page(page, pageSize).ToList();
-            return Result.Page(logs, dataCount);
+            return PagedResult<object>.From(logs, dataCount);
         }
     }
 }

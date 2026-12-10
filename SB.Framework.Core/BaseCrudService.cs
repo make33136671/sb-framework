@@ -6,7 +6,10 @@ using System.Linq.Expressions;
 namespace SB.Framework.Core
 {
     /// <summary>
-    /// 通用 CRUD 基类 — 提供 Detail、Del、排序和分页的默认实现
+    /// 通用 CRUD 基类 — 提供 Detail、Del、排序和分页的默认实现。
+    ///
+    /// 失败一律 <c>throw ApiException</c>（不再返回 <c>Result.Fail</c>）；
+    /// 成功直接返回类型化值，列表统一 <see cref="PagedResult{T}"/>。
     /// </summary>
     public class BaseCrudService<T> : BaseRepository<T> where T : class, IEntity
     {
@@ -20,29 +23,25 @@ namespace SB.Framework.Core
         /// <summary>
         /// 通用详情查询 — 子类可 override 添加 Include()
         /// </summary>
-        public virtual Result Detail(int id)
+        public virtual T Detail(int id)
         {
             T entity = Select.Where(c => c.Id == id).First();
 
             if (entity == null)
-            {
-                return Result.Fail("数据不存在,请确认操作是否正确!");
-            }
+                throw ApiException.NotFound("数据不存在，请确认操作是否正确");
 
-            return Result.Success(entity);
+            return entity;
         }
 
         /// <summary>
         /// 通用删除 — 自动检测 ISoftDelete 走软删除，否则硬删除
         /// </summary>
-        public virtual Result Del(int id)
+        public virtual void Del(int id)
         {
             T entity = Select.Where(c => c.Id == id).First();
 
             if (entity == null)
-            {
-                return Result.Fail("数据不存在,删除失败!");
-            }
+                throw ApiException.NotFound("数据不存在，删除失败");
 
             if (entity is ISoftDelete softDelete)
             {
@@ -50,20 +49,14 @@ namespace SB.Framework.Core
                 int count = Update(entity);
 
                 if (count <= 0)
-                {
-                    return Result.Fail("删除失败!");
-                }
+                    throw new ApiException(ApiCodes.InternalError, "删除失败", 500, innerException: null);
             }
             else
             {
                 int count = Delete(c => c.Id == id);
                 if (count <= 0)
-                {
-                    return Result.Fail("删除失败!");
-                }
+                    throw new ApiException(ApiCodes.InternalError, "删除失败", 500);
             }
-
-            return Result.Success("删除成功!");
         }
 
         /// <summary>
@@ -82,20 +75,20 @@ namespace SB.Framework.Core
         /// <summary>
         /// 分页助手 — 全量返回
         /// </summary>
-        protected virtual Result PagedResult(ISelect<T> query, int page, int pageSize)
+        protected virtual PagedResult<T> PagedResult(ISelect<T> query, int page, int pageSize)
         {
             var data = query.Count(out long dataCount).Page(page, pageSize).ToList();
-            return Result.Page(data, dataCount);
+            return new PagedResult<T>(data, dataCount, page, pageSize);
         }
 
         /// <summary>
         /// 分页助手 — 带投影
         /// </summary>
-        protected virtual Result PagedResult<TDto>(ISelect<T> query, int page, int pageSize,
+        protected virtual PagedResult<TDto> PagedResult<TDto>(ISelect<T> query, int page, int pageSize,
             Expression<Func<T, TDto>> selector)
         {
             var data = query.Count(out long dataCount).Page(page, pageSize).ToList(selector);
-            return Result.Page(data, dataCount);
+            return new PagedResult<TDto>(data, dataCount, page, pageSize);
         }
     }
 }

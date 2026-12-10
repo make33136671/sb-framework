@@ -76,7 +76,7 @@ namespace SB.Framework.WebApi.Controllers
         public async Task<Result> Import(IFormFile file, [FromForm] string? remark, CancellationToken ct)
         {
             if (file == null || file.Length == 0)
-                return Result.Fail("请选择要上传的备份文件");
+                throw ApiException.BusinessRule("请选择要上传的备份文件");
 
             await using var stream = file.OpenReadStream();
             return await _service.ImportBackupAsync(
@@ -106,13 +106,13 @@ namespace SB.Framework.WebApi.Controllers
         public async Task<Result> UploadToCloud([FromForm] int id, CancellationToken ct)
         {
             var record = _fsql.Select<DatabaseBackup>().Where(c => c.Id == id).First();
-            if (record == null) return Result.Fail("备份记录不存在");
+            if (record == null) throw ApiException.BusinessRule("备份记录不存在");
             if (record.RemoteUploadStatus == "success")
-                return Result.Fail("此备份已成功上传过，请勿重复");
+                throw ApiException.BusinessRule("此备份已成功上传过，请勿重复");
 
             var url = AppGlobal.AppSettings?.GetBackupUploadUrl() ?? "";
             if (string.IsNullOrWhiteSpace(url))
-                return Result.Fail("未配置云端中心地址 (CloudConfig.ServerUrl)");
+                throw ApiException.BusinessRule("未配置云端中心地址 (CloudConfig.ServerUrl)");
 
             var (ok, error) = await _uploader.UploadAsync(url, record, ct);
             if (ok)
@@ -123,14 +123,14 @@ namespace SB.Framework.WebApi.Controllers
                     .Set(c => c.RemoteUploadUrl, url)
                     .Set(c => c.RemoteUploadError, null)
                     .Where(c => c.Id == id).ExecuteAffrows();
-                return Result.Success("上传成功");
+                return Void;
             }
             _fsql.Update<DatabaseBackup>()
                 .Set(c => c.RemoteUploadStatus, "failed")
                 .Set(c => c.RemoteUploadError, error)
                 .Set(c => c.RemoteUploadUrl, url)
                 .Where(c => c.Id == id).ExecuteAffrows();
-            return Result.Fail($"上传失败: {error}");
+            throw ApiException.BusinessRule($"上传失败: {error}");
         }
     }
 }
