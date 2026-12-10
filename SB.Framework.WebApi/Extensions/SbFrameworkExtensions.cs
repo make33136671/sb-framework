@@ -24,6 +24,12 @@ namespace SB.Framework.WebApi.Extensions;
 public static class SbFrameworkExtensions
 {
     /// <summary>
+    /// 端点级兜底策略名：两套 JWT（JwtAdmin / JwtApp）任一通过即算已认证。
+    /// 由 <c>MapControllers().RequireAuthorization(AnyJwtPolicy)</c> 使用。
+    /// </summary>
+    public const string AnyJwtPolicy = "AnyJwt";
+
+    /// <summary>
     /// 冒烟检测模式：部署预检时由 deploy 流程用临时端口拉起本进程,只验证"新包能否正常启动"。
     /// 此模式下绝不触碰生产副作用——跳过 DB 迁移(SeedDatabase)、不启动后台任务系统,
     /// 只构建 Web 宿主 + 映射 /health 供探活。由环境变量 SB_SMOKE_TEST=1 触发。
@@ -201,13 +207,13 @@ public static class SbFrameworkExtensions
                     .RequireAuthenticatedUser());
             }
 
-            // 兜底默认策略：任一 scheme 认证通过即放行。
-            // 不设的话，未显式写 Policy 的 [Authorize] 会用 framework 默认策略，
-            // 而 framework 默认策略只认 DefaultScheme 那一个，另一套 token 会被误拒。
-            options.DefaultPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder(
-                    AuthSchemes.JwtAdmin, AuthSchemes.JwtApp)
-                .RequireAuthenticatedUser()
-                .Build();
+            // 端点级兜底策略（供 MapControllers().RequireAuthorization(AnyJwtPolicy) 使用）。
+            // ⚠️ 用**具名策略**，不要指望 AuthorizationOptions.DefaultPolicy：
+            // RequireAuthorization() 无参会在端点元数据里生成 policy="" 的 AuthorizeAttribute，
+            // 实测那条空策略在本框架管线里没有真正拦住匿名请求（见 RequireAuthenticationMiddleware 注释）。
+            options.AddPolicy(AnyJwtPolicy, policy => policy
+                .AddAuthenticationSchemes(AuthSchemes.JwtAdmin, AuthSchemes.JwtApp)
+                .RequireAuthenticatedUser());
         });
 
         builder.Services.AddCorsPolicy(configuration);
@@ -250,6 +256,8 @@ public static class SbFrameworkExtensions
         // Content-Type 守卫：契约不符直接 415 + ProblemDetails，而不是把参数绑成 null
         // 让业务层误报「账号密码错误」（docs/API_REDESIGN_PLAN.md §6 第 3 条）
         mvc.AddContentTypeGuard();
+        // 把 MVC 自带的错误响应（模型校验 / 415）统一成框架 ProblemDetails
+        mvc.AddFrameworkProblemDetails();
 
 
         // 注册框架自身 WebApi 程序集中的控制器（SetupController / ManagerController 等）
@@ -324,7 +332,11 @@ public static class SbFrameworkExtensions
         {
             Log.Logger.Warning("开发万能 Key 已启用（X-Dev-Key），严禁用于生产环境！");
         }
+        // 强制认证守卫（401 的硬保证）。必须晚于 UseAuthentication/UseRouting，
+        // 早于 UseAuthorization；见 RequireAuthenticationMiddleware 的说明。
+        app.UseMiddleware<RequireAuthenticationMiddleware>();
         app.UseAuthorization();
+
         app.UseSwaggerDoc();
 
         // ★[F-5] feature 自定义中间件：固定锚点 = UseAuthorization 之后、MapControllers 之前
@@ -339,7 +351,11 @@ public static class SbFrameworkExtensions
         }
 
         if (isInstalled) app.MapHealthChecks("/health");
-        app.MapControllers();        // feature Controller 已通过 [F-4] AddApplicationPart 进入路由表
+        // 第二层授权保险：给所有控制器端点打上「需认证」元数据。
+        // 第一层是 RequireAuthenticationMiddleware（对 /admin、/api 前缀硬判 401）。
+        // 两层都保留：中间件负责「一定拦得住」，端点元数据让 MVC 的 AuthorizeFilter
+        // 与 Swagger/OpenAPI 也能正确看到安全要求。
+        app.MapControllers().RequireAuthorization(SbFrameworkExtensions.AnyJwtPolicy);
         app.MapControllerRoute(
             name: "default",
             pattern: "{controller=Home}/{action=DownloadApp}/{id?}");

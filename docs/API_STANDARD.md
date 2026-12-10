@@ -16,17 +16,29 @@
 
 两者都是数据 API，与 HTML 呈现层无关。
 
-**路径由类型名机械推导**（`SB.Framework.WebApi/Extensions/RestfulRouteConvention.cs`）：
+**路径直接写在控制器上**（显式声明，没有人再替你"推导"）：
 
-```
-<控制器名去 Controller 后缀，小写> / <动作名小写>
-/admin/member/list     ← MemberController.List
-/admin/member/detail   ← MemberController.Detail
-/api/authinfo          ← ApiController.AuthInfo（ApiController 走 /api/[action]）
+```csharp
+[ApiController, Authorize(Policy = AuthSchemes.JwtAdmin), Route("admin/member")]
+public class MemberController : Controller
+{
+    [HttpGet("list")]   public PagedResult<object> List(...)   // GET  /admin/member/list
+    [HttpGet("detail")] public Member Detail(int id)           // GET  /admin/member/detail
+    [HttpPost("add")]   public Member Add([FromBody] ...)      // POST /admin/member/add
+    [HttpDelete("del")] public void Del([FromQuery] int id)    // DELETE /admin/member/del?id=1
+}
 ```
 
-- 没有第二种写法，写错路径编译不会报错但运行 404，所以**新增 action 时直接按上面规则拼**。
-- 控制器上显式写了绝对路由（`/` 或 `~/` 开头）的保持原样（如 `/api/BackupReceive/Upload`）。
+约定（保持 AI 可机械校验）：
+
+- 类路由 = `admin/<控制器名去 Controller 后小写>`，或 `api`（用户面）。
+- 动作路由 = `<动作名小写>`；动词用 `[HttpGet/Post/Put/Patch/Delete]`。
+- 写错路径编译不会报错、只会运行 404，所以**新增 action 时照抄上面四行**。
+- 已在控制器/动作上写绝对路由的（`/` 或 `~/` 开头）保持原样，如 `/api/BackupReceive/Upload`。
+
+> 为什么不用运行时约定（`IApplicationModelConvention`）：它到 **Adapters** 阶段才执行，
+> 而 `[ApiController]` 的属性路由校验在 **Provider** 阶段就已完成 —— 晚到的约定救不回来，
+> 启动会直接抛 `Action ... does not have an attribute route`。显式声明没有这个时序坑。
 
 ## 2. HTTP 语义
 

@@ -22,6 +22,10 @@ namespace SB.Framework.WebApi.Middleware;
 /// </list>
 /// 拒绝时返回 RFC 7807 ProblemDetails，<c>code = UNSUPPORTED_MEDIA_TYPE</c>，并明确写出「应该用什么」，
 /// 让 AI 与人都能一眼看懂，而不是在业务层猜 null。
+///
+/// 注意：<c>[ApiController]</c> 会在过滤器<b>之前</b>先做一次 Content-Type 检查，
+/// 某些情况下 415 由它先返回（body 是 framework 默认的 ProblemDetails，字段齐全但没有 <c>code</c>）。
+/// 前端按 <c>status === 415</c> 分支即可，两种来源都是合法 ProblemDetails。
 /// </summary>
 public class ContentTypeGuardFilter : IActionFilter
 {
