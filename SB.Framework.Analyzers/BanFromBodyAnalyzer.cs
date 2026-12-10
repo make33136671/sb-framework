@@ -11,7 +11,8 @@ namespace SB.Framework.Analyzers
     /// 禁止在 controller action 参数上使用 [FromBody]，除非该 action 或其所在类
     /// 标了 [AllowJsonBody] 白名单。
     ///
-    /// 动机：saibo 系 admin 接口约定走 [FromForm]，前端统一 api.postForm。
+    /// 动机：saibo 系 admin 接口约定走 [FromForm]，前端用 api.post 传 plain object。
+    /// ⚠️ 前端**不存在** api.postForm（历史文案误引），AI 排查时勿按该名字找 API。
     /// 历史上有人把后端改成 [FromBody]（或反之）却没同步前端，导致 Content-Type 不一致、
     /// 参数接成 null（典型：登录报"密码错误"）。把这种隐患从"运行时静默出错"提前到"编译期报错"。
     /// </summary>
@@ -22,7 +23,7 @@ namespace SB.Framework.Analyzers
 
         private static readonly LocalizableString Title = "禁止使用 [FromBody]（未开 JSON 白名单）";
         private static readonly LocalizableString MessageFormat =
-            "参数 '{0}' 使用了 [FromBody]，但所在 action/controller 未标 [AllowJsonBody]。saibo admin 接口默认走 [FromForm]（前端 api.postForm）；确需 JSON 体请在该 action 或 controller 上加 [AllowJsonBody] 显式开白名单，并确保前端用 api.post（JSON）";
+            "参数 '{0}' 使用了 [FromBody]，但所在 action/controller 未标 [AllowJsonBody]。saibo admin 接口默认走 [FromForm]（前端 api.post 传 plain object，注意并不存在 api.postForm）；确需 JSON 体请在该 action 或 controller 上加 [AllowJsonBody] 显式开白名单，并确保前端用 api.post 且 Content-Type 为 application/json";
         private static readonly LocalizableString Description =
             "saibo 系后端接口统一约定 [FromForm]，避免前后端 Content-Type 不一致导致参数为 null. 复杂嵌套对象确需 JSON 的，用 [AllowJsonBody] 显式开白名单.";
         private const string Category = "Usage";
