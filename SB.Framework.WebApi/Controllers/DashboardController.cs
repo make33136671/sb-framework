@@ -6,7 +6,7 @@ using SB.Framework.Services;
 
 namespace SB.Framework.WebApi.Controllers
 {
-    [ApiController, Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin), Route("[controller]/[action]")]
+    [ApiController, Authorize(Policy = AuthSchemes.JwtAdmin), Route("admin/dashboard")]
     public class DashboardController : Controller
     {
         private readonly DashboardService _service;
@@ -17,31 +17,31 @@ namespace SB.Framework.WebApi.Controllers
         }
 
         /// <summary>仪表盘总览</summary>
-        [HttpGet]
+        [HttpGet("overview")]
         public object Overview() => _service.GetOverview();
 
         /// <summary>会员增长趋势</summary>
-        [HttpGet]
+        [HttpGet("membertrend")]
         public object MemberTrend(int days = 30) => _service.GetMemberTrend(days);
 
         /// <summary>会员状态分布</summary>
-        [HttpGet]
+        [HttpGet("memberdistribution")]
         public object MemberDistribution() => _service.GetMemberDistribution();
 
         /// <summary>最近登录记录</summary>
-        [HttpGet]
+        [HttpGet("recentlogins")]
         public object RecentLogins(int limit = 10) => _service.GetRecentLogins(limit);
 
         /// <summary>最近注册会员</summary>
-        [HttpGet]
+        [HttpGet("recentmembers")]
         public object RecentMembers(int limit = 10) => _service.GetRecentMembers(limit);
 
         /// <summary>待审核实名</summary>
-        [HttpGet]
+        [HttpGet("pendingrealnames")]
         public object PendingRealNames(int limit = 10) => _service.GetPendingRealNames(limit);
 
         /// <summary>登录趋势</summary>
-        [HttpGet]
+        [HttpGet("logintrend")]
         public object LoginTrend(int days = 7) => _service.GetLoginTrend(days);
     }
 }

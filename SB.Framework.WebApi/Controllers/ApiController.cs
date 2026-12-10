@@ -17,8 +17,8 @@ namespace SB.Framework.WebApi.Controllers;
 /// 成功直接返回数据（无信封），失败由全局中间件映射成 ProblemDetails。
 /// </summary>
 [ApiController,
-    Authorize(AuthenticationSchemes = AuthSchemes.JwtApp),
-    Route("/api/[action]")]
+    Authorize(Policy = AuthSchemes.JwtApp),
+    Route("api")]
 public class ApiController : Controller
 {
     private readonly ILogger<ApiController> _logger;
@@ -50,48 +50,48 @@ public class ApiController : Controller
     #region 认证
 
     /// <summary>用户登录。请求体：<c>{ "username": "...", "password": "..." }</c></summary>
-    [HttpPost, AllowAnonymous]
+    [HttpPost("authlogin"), AllowAnonymous]
     public object AuthLogin([FromBody] AppLoginRequest request)
         => _authService.Login(request.Username, request.Password);
 
     /// <summary>用户注册。请求体：<c>{ "username", "password", "name", "inviteCode" }</c></summary>
-    [HttpPost, AllowAnonymous]
+    [HttpPost("authregister"), AllowAnonymous]
     public object AuthRegister([FromBody] AppRegisterRequest request)
         => _authService.Register(request.Username, request.Password, request.Name, request.InviteCode);
 
     /// <summary>找回密码（纯命令，无响应体）</summary>
-    [HttpPost, AllowAnonymous]
+    [HttpPost("authforgotpassword"), AllowAnonymous]
     public void AuthForgotPassword([FromBody] AppForgotPasswordRequest request)
         => _authService.ForgotPassword(request.Username);
 
     /// <summary>当前登录用户的账号信息</summary>
-    [HttpGet]
+    [HttpGet("authinfo")]
     public object AuthInfo() => _authService.GetInfo();
 
     /// <summary>修改昵称（纯命令，无响应体）</summary>
-    [HttpPost]
+    [HttpPost("authupdatenickname")]
     public void AuthUpdateNickname([FromBody] AppUpdateNicknameRequest request)
         => _authService.UpdateNickname(request.Name);
 
     /// <summary>修改头像（纯命令，无响应体）</summary>
-    [HttpPost]
+    [HttpPost("authupdateavatar")]
     public void AuthUpdateAvatar([FromBody] AppUpdateAvatarRequest request)
         => _authService.UpdateAvatar(request.Avatar);
 
     /// <summary>退出登录（纯命令，无响应体，200 即成功）</summary>
-    [HttpPost]
+    [HttpPost("authlogout")]
     public void AuthLogout()
     {
         // 原 Result.Success("退出成功")：只有提示文案、没有数据，收敛为无响应体命令端点
     }
 
     /// <summary>提交实名认证（纯命令，无响应体）</summary>
-    [HttpPost]
+    [HttpPost("authsubmitrealname")]
     public void AuthSubmitRealName([FromBody] AppSubmitRealNameRequest request)
         => _authService.SubmitRealName(request.RealName, request.IdNumber, request.IdFrontImage, request.IdBackImage);
 
     /// <summary>当前用户的实名认证信息</summary>
-    [HttpGet]
+    [HttpGet("authrealnameinfo")]
     public object AuthRealNameInfo() => _authService.GetRealNameInfo();
 
     #endregion
@@ -99,12 +99,12 @@ public class ApiController : Controller
     #region 安全
 
     /// <summary>修改登录密码（纯命令，无响应体）</summary>
-    [HttpPost]
+    [HttpPost("securitychangeloginpassword")]
     public void SecurityChangeLoginPassword([FromBody] AppChangePasswordRequest request)
         => _authService.ChangeLoginPassword(request.OldPassword, request.NewPassword);
 
     /// <summary>修改支付密码（纯命令，无响应体）</summary>
-    [HttpPost]
+    [HttpPost("securitychangepaymentpassword")]
     public void SecurityChangePaymentPassword([FromBody] AppChangePasswordRequest request)
         => _authService.ChangePaymentPassword(request.OldPassword, request.NewPassword);
 
@@ -113,12 +113,12 @@ public class ApiController : Controller
     #region 验证码
 
     /// <summary>发送邮箱验证码（纯命令，无响应体）</summary>
-    [HttpPost, AllowAnonymous]
+    [HttpPost("sendverificationcode"), AllowAnonymous]
     public async Task SendVerificationCode([FromBody] SendVerificationCodeRequest request)
         => await _verificationCodeService.SendVerificationCodeAsync(request.Email, request.Type);
 
     /// <summary>校验邮箱验证码（纯命令，无响应体）</summary>
-    [HttpPost, AllowAnonymous]
+    [HttpPost("verifycode"), AllowAnonymous]
     public async Task VerifyCode([FromBody] VerifyCodeRequest request)
         => await _verificationCodeService.VerifyCodeAsync(request.Email, request.Code, request.Type);
 

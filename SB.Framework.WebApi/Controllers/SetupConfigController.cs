@@ -12,7 +12,7 @@ namespace SB.Framework.WebApi.Controllers;
 /// 重新安装时可直接导入预填。
 /// </summary>
 [ApiController]
-[Authorize(AuthenticationSchemes = "JwtAdmin")]
+[Authorize(Policy = "JwtAdmin")]
 [Route("/admin/[controller]/[action]")]
 public class SetupConfigController : Controller
 {

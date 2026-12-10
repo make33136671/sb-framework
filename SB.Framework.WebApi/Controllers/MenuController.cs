@@ -12,8 +12,8 @@ namespace SB.Framework.WebApi.Controllers;
 /// 菜单管理
 /// </summary>
 [ApiController,
-    Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin),
-    Route("[controller]/[action]")]
+    Authorize(Policy = AuthSchemes.JwtAdmin),
+    Route("admin/menu")]
 public class MenuController : Controller
 {
     private readonly ILogger<MenuController> _logger;
@@ -44,13 +44,13 @@ public class MenuController : Controller
     /// <summary>
     /// 更新菜单属性
     /// </summary>
-    [HttpPost]
+    [HttpPost("updatemenu")]
     public Menu UpdateMenu([FromBody] UpdateMenuRequest request) => _menuService.UpdateMenu(request.Id, request.Field, request.Value);
 
     /// <summary>
     /// 权限菜单列表
     /// </summary>
-    [HttpGet]
+    [HttpGet("treelist")]
     public PagedResult<object> TreeList(string name = "", string title = "", string field = "", string order = "", int page = 1, int pageSize = 10)
     {
         return _menuService.GetTreeList(name, title, field, order, page, pageSize);
@@ -59,7 +59,7 @@ public class MenuController : Controller
     /// <summary>
     /// 权限菜单列表
     /// </summary>
-    [HttpGet]
+    [HttpGet("list")]
     public PagedResult<object> List(string name = "", string title = "", string field = "", string order = "", int page = 1, int pageSize = 10)
     {
         return _menuService.GetList(name, title, field, order, page, pageSize);
@@ -68,13 +68,13 @@ public class MenuController : Controller
     /// <summary>
     /// 查询权限菜单
     /// </summary>
-    [HttpGet]
+    [HttpGet("querymenu")]
     public PagedResult<object> QueryMenu(string key) => _menuService.QueryMenu(key);
 
     /// <summary>
     /// 添加权限菜单
     /// </summary>
-    [HttpPost]
+    [HttpPost("add")]
     public Menu Add([FromBody] Menu menu)
     {
         return _menuService.Create(menu);
@@ -83,7 +83,7 @@ public class MenuController : Controller
     /// <summary>
     /// 更新权限菜单，返回更新后的菜单
     /// </summary>
-    [HttpPost]
+    [HttpPost("edit")]
     public Menu Edit([FromBody] Menu menu)
     {
         return _menuService.Edit(menu);
@@ -92,7 +92,7 @@ public class MenuController : Controller
     /// <summary>
     /// 删除权限菜单（纯命令，无响应体）
     /// </summary>
-    [HttpPost]
+    [HttpPost("del")]
     public void Del([FromQuery] int id)
     {
         _menuService.Del(id);
@@ -101,7 +101,7 @@ public class MenuController : Controller
     /// <summary>
     /// 权限菜单详细信息
     /// </summary>
-    [HttpGet]
+    [HttpGet("detail")]
     public Menu Detail(int id)
     {
         return _menuService.Detail(id);

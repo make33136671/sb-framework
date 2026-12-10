@@ -12,7 +12,7 @@ using SB.Framework.Services;
 
 namespace SB.Framework.WebApi.Controllers
 {
-    [ApiController, Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin), Route("[controller]/[action]")]
+    [ApiController, Authorize(Policy = AuthSchemes.JwtAdmin), Route("admin/database")]
     public class DatabaseController : Controller
     {
         private readonly DatabaseBackupService _service;
@@ -29,7 +29,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 检查备份工具可用性 + 数据库信息(工具按 DbType 自动选 mysqldump 或 pg_dump)
         /// </summary>
-        [HttpGet]
+        [HttpGet("checkbackup")]
         public Task<object> CheckBackup(CancellationToken ct) => _service.CheckBackupToolAsync(ct);
 
         /// <summary>
@@ -41,14 +41,14 @@ namespace SB.Framework.WebApi.Controllers
         /// 定时任务在 DatabaseBackupTask.ExecuteTaskAsync 内部判断它。
         /// </para>
         /// </summary>
-        [HttpPost]
+        [HttpPost("backup")]
         public Task<object> Backup(CancellationToken ct)
             => _service.CreateAndUploadManuallyAsync(User.Username(), ct);
 
         /// <summary>
         /// 备份记录列表
         /// </summary>
-        [HttpGet]
+        [HttpGet("list")]
         public PagedResult<object> List(string field = "", string order = "", int page = 1, int pageSize = 20)
             => _service.GetList(field, order, page, pageSize);
 
@@ -56,7 +56,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 删除备份（文件 + 记录）
         /// id == 0 时按 filePath 删 disk_only 文件
         /// </summary>
-        [HttpPost]
+        [HttpPost("del")]
         public void Del([FromBody] DeleteBackupRequest request)
             => _service.Del(request.Id, request.FilePath);
 
@@ -64,7 +64,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 从备份记录恢复数据库（高危：会覆盖整库）
         /// id == 0 时按 filePath 恢复 disk_only 文件
         /// </summary>
-        [HttpPost]
+        [HttpPost("restore")]
         public Task<object> Restore([FromBody] RestoreBackupRequest request, CancellationToken ct = default)
             => _service.RestoreAsync(request.Id, User.Username(), request.FilePath, ct);
 
@@ -89,7 +89,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 试运行校验一份备份（只读）：确认能解开、方言匹配、恢复工具可用
         /// </summary>
-        [HttpPost]
+        [HttpPost("validate")]
         public Task<object> Validate([FromQuery] int id, CancellationToken ct)
             => _service.ValidateBackupFileAsync(id, ct);
 
@@ -105,7 +105,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 手动上传/重试上传 一份本地备份到云端
         /// 已 success 的会拒绝（避免重复）；CloudConfig 未配也拒绝
         /// </summary>
-        [HttpPost]
+        [HttpPost("uploadtocloud")]
         public async Task UploadToCloud([FromQuery] int id, CancellationToken ct)
         {
             var record = _fsql.Select<DatabaseBackup>().Where(c => c.Id == id).First();

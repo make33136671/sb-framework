@@ -14,7 +14,7 @@ using SB.Framework.Services;
 
 namespace SB.Framework.WebApi.Controllers;
 
-[ApiController, Authorize(AuthenticationSchemes = "JwtAdmin"), Route("[controller]/[action]")]
+[ApiController, Authorize(Policy = "JwtAdmin"), Route("admin/app")]
 public class AppController : Controller
 {
     private static readonly DateTime _startTime = AppTime.Now;
@@ -42,7 +42,7 @@ public class AppController : Controller
     /// <summary>
     /// 获取应用信息：版本、启动时间、运行时长等
     /// </summary>
-    [HttpGet]
+    [HttpGet("info")]
     public object Info()
     {
         var assembly = Assembly.GetEntryAssembly();
@@ -117,7 +117,7 @@ public class AppController : Controller
     /// <summary>
     /// 重启应用，systemd 自动拉起新进程
     /// </summary>
-    [HttpPost]
+    [HttpPost("restart")]
     public object Restart()
     {
         var username = HttpContext.User.Username();
@@ -327,7 +327,7 @@ public class AppController : Controller
     /// 请改用 Upload(target="api") + Deploy(uploadId) 两步流程。
     /// </summary>
     [Obsolete("请改用 Upload(target=\"api\") + Deploy(uploadId) 两步流程")]
-    [HttpPost]
+    [HttpPost("deployapibypath")]
     public async Task<object> DeployApiByPath([FromBody] DeployByPathRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.FilePath))
@@ -360,7 +360,7 @@ public class AppController : Controller
     /// <summary>
     /// 获取缓存信息：提供商、各类别状态
     /// </summary>
-    [HttpGet]
+    [HttpGet("cacheinfo")]
     public object CacheInfo()
     {
         var stats = _cacheService.GetStats();
@@ -393,7 +393,7 @@ public class AppController : Controller
     /// <summary>
     /// 清空所有缓存
     /// </summary>
-    [HttpPost]
+    [HttpPost("clearallcache")]
     public object ClearAllCache()
     {
         var username = HttpContext.User.Username();
@@ -405,7 +405,7 @@ public class AppController : Controller
     /// <summary>
     /// 按类别前缀清除缓存
     /// </summary>
-    [HttpPost]
+    [HttpPost("clearcachebyprefix")]
     public object ClearCacheByPrefix([FromBody] ClearCacheByPrefixRequest request)
     {
         if (string.IsNullOrEmpty(request.Prefix))
@@ -477,7 +477,7 @@ public class AppController : Controller
     /// 部署预览：校验 zip 后返回目标信息 + 文件信息 + zip 入口
     /// 前端用它在弹窗里展示「即将部署到 xx，路径 xx，文件含 xx」
     /// </summary>
-    [HttpGet]
+    [HttpGet("previewdeploy")]
     public object PreviewDeploy(string target, string filePath, string? fileName = null)
     {
         if (string.IsNullOrWhiteSpace(target))
@@ -527,7 +527,7 @@ public class AppController : Controller
     /// <summary>
     /// 用户在确认弹窗点了取消：清掉合并完的 temp zip
     /// </summary>
-    [HttpPost]
+    [HttpPost("cancelupload")]
     public object CancelUpload([FromBody] FilePathRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.FilePath))
@@ -549,7 +549,7 @@ public class AppController : Controller
     /// <summary>
     /// 获取可部署的前端项目列表
     /// </summary>
-    [HttpGet]
+    [HttpGet("deploytargets")]
     public List<DeployProject> DeployTargets()
     {
         return AppGlobal.AppSettings?.DeployConfig?.Projects ?? new List<DeployProject>();
@@ -589,7 +589,7 @@ public class AppController : Controller
     /// 请改用 Upload(target=key) + Deploy(uploadId) 两步流程。
     /// </summary>
     [Obsolete("请改用 Upload(target=key) + Deploy(uploadId) 两步流程")]
-    [HttpPost]
+    [HttpPost("deployprojectbypath")]
     public async Task<object> DeployProjectByPath([FromBody] DeployProjectByPathRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Key))
@@ -668,7 +668,7 @@ public class AppController : Controller
     /// target=api 时重启进程;其他 target 解压到前端目录,不重启。
     /// keepConfig / clearCache 仅对 api 部署有效。
     /// </summary>
-    [HttpPost]
+    [HttpPost("deploy")]
     public async Task<object> Deploy([FromBody] DeployRequest request)
     {
         var jobId = request.UploadId;  // 字段名向后兼容
@@ -687,7 +687,7 @@ public class AppController : Controller
     /// 部署作业列表(向后兼容旧 endpoint 名 UploadRecords)。可按 target / status 过滤。
     /// 旧前端 status=Pending 自动映射到新 Uploaded;新值 Uploaded/Deploying/Deployed/Failed/RolledBack 也接受。
     /// </summary>
-    [HttpGet]
+    [HttpGet("uploadrecords")]
     public async Task<object> UploadRecords(string? target = null, string? status = null, int page = 1, int pageSize = 20)
     {
         // 旧前端字段兼容:Pending → Uploaded
@@ -698,7 +698,7 @@ public class AppController : Controller
     }
 
     /// <summary>部署作业列表(新名,等同 UploadRecords)</summary>
-    [HttpGet]
+    [HttpGet("deployjobs")]
     public async Task<object> DeployJobs(string? target = null, string? status = null, int page = 1, int pageSize = 20)
     {
         var data = await _deployJobService.GetJobs(target, status, page, pageSize);
@@ -825,7 +825,7 @@ public class AppController : Controller
     /// <summary>
     /// 部署记录列表(向后兼容旧 endpoint 名):查 DeployJob filter Status=Deployed/RolledBack(已完成生命周期的部署历史)。
     /// </summary>
-    [HttpGet]
+    [HttpGet("deployrecords")]
     public async Task<object> DeployRecords(string? target, int page = 1, int pageSize = 20)
     {
         // 旧 DeployRecord 只记部署成功,新模型可同时查 Deployed + RolledBack 看历史
@@ -838,7 +838,7 @@ public class AppController : Controller
     /// 创建一个新 DeployJob(RollbackOfJobId 指向原 job,共享旧 StoragePath),立即触发部署。
     /// 部署成功后:新 job → Deployed;当前活动的 Deployed job → RolledBack。
     /// </summary>
-    [HttpPost]
+    [HttpPost("rollback")]
     public async Task<object> Rollback([FromQuery] int id)
     {
         var target = await _deployJobService.Select.Where(r => r.Id == id).FirstAsync();

@@ -15,8 +15,8 @@ namespace SB.Framework.WebApi.Controllers
     /// 使用文档见 docs/AI_Brand_Assets.md。
     /// </summary>
     [ApiController]
-    [Authorize(AuthenticationSchemes = "JwtAdmin")]
-    [Route("[controller]/[action]")]
+    [Authorize(Policy = "JwtAdmin")]
+    [Route("admin/brand")]
     public class BrandController : Controller
     {
         private readonly IWebHostEnvironment _env;
@@ -29,7 +29,7 @@ namespace SB.Framework.WebApi.Controllers
         private string StorageDir => Path.Combine(_env.ContentRootPath, "wwwroot", "storage");
 
         /// <summary>当前品牌规格与资产清单（未生成过时返回默认规格、generated=false）</summary>
-        [HttpGet]
+        [HttpGet("current")]
         public object Current()
         {
             var spec = BrandIconGenerator.LoadSpec(StorageDir);
@@ -48,7 +48,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 重新生成全套品牌图标（JSON 请求体）。
         /// monogram 必填（1-3 字符）；accentFrom/accentTo 可选（#22D3EE/#3B82F6 默认）。
         /// </summary>
-        [HttpPost]
+        [HttpPost("regenerate")]
         public object Regenerate([FromBody] BrandRegenerateRequest request)
         {
             var mono = (request.Monogram ?? "").Trim().ToUpperInvariant();
@@ -71,7 +71,7 @@ namespace SB.Framework.WebApi.Controllers
         }
 
         /// <summary>打包下载 brand/ 目录（zip，含 SVG 原件 / PNG / brand.json）</summary>
-        [HttpGet]
+        [HttpGet("download")]
         public IActionResult Download()
         {
             var brandDir = Path.Combine(StorageDir, "brand");

@@ -15,6 +15,7 @@ namespace SB.Feature.BackupReceive
     /// 服务端运维如需清理，只能通过文件系统直接操作，或走 admin 鉴权接口。
     /// </summary>
     [ApiController]
+    [Route("admin/backupreceive")]
     public class BackupReceiveController : ControllerBase
     {
         private readonly BackupReceiveService _service;

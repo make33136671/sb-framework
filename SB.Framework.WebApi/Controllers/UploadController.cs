@@ -18,7 +18,7 @@ namespace SB.Framework.WebApi.Controllers
     /// 一律 JSON 请求体（<c>[FromBody]</c> + 类型化请求 DTO）。
     /// 成功直接返回数据（无信封），失败由全局中间件映射成 ProblemDetails。
     /// </summary>
-    [ApiController, Authorize(AuthenticationSchemes = "JwtAdmin"), Route("[controller]/[action]")]
+    [ApiController, Authorize(Policy = "JwtAdmin"), Route("admin/upload")]
     public class UploadController : Controller
     {
         private readonly FileUploadService _fileUploadService;
@@ -41,7 +41,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 获取上传配置（前端启动时拉一次缓存使用）
         /// </summary>
-        [HttpGet]
+        [HttpGet("config")]
         public UploadConfigDto Config()
         {
             var cfg = AppGlobal.AppSettings.UploadConfig;
@@ -70,7 +70,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 初始化分片上传：秒传检测 / 断点续传 / 新建会话（JSON 请求体）
         /// </summary>
-        [HttpPost]
+        [HttpPost("chunkinit")]
         public object ChunkInit([FromBody] ChunkInitRequest request)
         {
             return _chunkUploadService.Init(request.FileName, request.FileSize, request.FileMd5);
@@ -90,7 +90,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 合并所有分片为最终文件（JSON 请求体）
         /// </summary>
-        [HttpPost]
+        [HttpPost("chunkmerge")]
         public object ChunkMerge([FromBody] ChunkMergeRequest request)
         {
             return _chunkUploadService.Merge(request.UploadId);
@@ -99,7 +99,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 查询上传进度（含已上传分片列表）
         /// </summary>
-        [HttpGet]
+        [HttpGet("chunkprogress")]
         public object ChunkProgress(string uploadId)
         {
             return _chunkUploadService.Progress(uploadId);

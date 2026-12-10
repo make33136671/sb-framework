@@ -15,7 +15,7 @@ namespace SB.Framework.WebApi.Controllers
     /// 成功直接返回数据（无信封），失败由全局中间件映射成 ProblemDetails；
     /// 纯命令接口返回 <c>void</c>（HTTP 204），删除类用 <c>[HttpDelete]</c> + <c>[FromQuery]</c> id。
     /// </summary>
-    [ApiController, Authorize(AuthenticationSchemes = "JwtAdmin"), Route("[controller]/[action]")]
+    [ApiController, Authorize(Policy = "JwtAdmin"), Route("admin/manager")]
     public class ManagerController : Controller
     {
         private readonly ILogger<ManagerController> _logger;
@@ -39,7 +39,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 获取管理员列表
         /// </summary>
-        [HttpGet]
+        [HttpGet("list")]
         public PagedResult<object> List(string username = "", string name = "", int? roleId = null, string field = "", string order = "", int page = 1, int pageSize = 10)
         {
             return _adminService.GetList(username, name, roleId, field, order, page, pageSize);
@@ -48,7 +48,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 添加管理员。请求体：<c>{ "username", "password", "name", "avatar", "roleId", "status", "nickname" }</c>
         /// </summary>
-        [HttpPost]
+        [HttpPost("add")]
         public object Add([FromBody] AdminSaveRequest request)
         {
             var admin = new Admin
@@ -66,7 +66,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 编辑管理员。请求体同 <see cref="Add"/>，额外需要 <c>id</c>
         /// </summary>
-        [HttpPost]
+        [HttpPost("edit")]
         public object Edit([FromBody] AdminSaveRequest request)
         {
             var admin = new Admin
@@ -85,7 +85,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 删除管理员（HTTP 204）
         /// </summary>
-        [HttpDelete]
+        [HttpDelete("del")]
         public void Del([FromQuery] int id)
         {
             _adminService.Del(id);
@@ -94,7 +94,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 获取管理员详情
         /// </summary>
-        [HttpGet]
+        [HttpGet("detail")]
         public object Detail(int id)
         {
             return _adminService.Detail(id);
@@ -103,7 +103,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 超级管理员重置他人谷歌验证器（HTTP 204）
         /// </summary>
-        [HttpPost]
+        [HttpPost("resetgooglecode")]
         public void ResetGoogleCode([FromBody] ResetGoogleCodeRequest request)
         {
             _adminService.ResetGoogleCode(request.AdminId);
@@ -116,7 +116,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 获取角色列表
         /// </summary>
-        [HttpGet]
+        [HttpGet("rolelist")]
         public PagedResult<object> RoleList(string name = "", string roleKey = "", string field = "", string order = "", int page = 1, int pageSize = 10)
         {
             return _adminRoleService.GetList(name, roleKey, field, order, page, pageSize);
@@ -125,13 +125,13 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 查询角色
         /// </summary>
-        [HttpGet]
+        [HttpGet("queryadminrole")]
         public PagedResult<object> QueryAdminRole(string key) => _adminRoleService.QueryAdminRole(key);
 
         /// <summary>
         /// 添加角色。请求体：<c>{ "name", "roleKey" }</c>
         /// </summary>
-        [HttpPost]
+        [HttpPost("roleadd")]
         public AdminRole RoleAdd([FromBody] RoleSaveRequest request)
         {
             var role = new AdminRole
@@ -145,7 +145,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 编辑角色。请求体同 <see cref="RoleAdd"/>，额外需要 <c>id</c>
         /// </summary>
-        [HttpPost]
+        [HttpPost("roleedit")]
         public AdminRole RoleEdit([FromBody] RoleSaveRequest request)
         {
             var role = new AdminRole
@@ -160,7 +160,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 删除角色（HTTP 204）
         /// </summary>
-        [HttpDelete]
+        [HttpDelete("roledel")]
         public void RoleDel([FromQuery] int id)
         {
             _adminRoleService.Del(id);
@@ -169,7 +169,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 获取角色详情
         /// </summary>
-        [HttpGet]
+        [HttpGet("roledetail")]
         public AdminRole RoleDetail(int id)
         {
             return _adminRoleService.Detail(id);
@@ -182,7 +182,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 获取角色的菜单ID列表
         /// </summary>
-        [HttpGet]
+        [HttpGet("getmenuids")]
         public List<int> GetMenuIds(int roleId)
         {
             return _roleMenuService.GetMenuIdsByRoleId(roleId);
@@ -191,7 +191,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 获取角色的菜单详情
         /// </summary>
-        [HttpGet]
+        [HttpGet("getmenusdetail")]
         public List<Menu> GetMenusDetail(int roleId)
         {
             return _roleMenuService.GetRoleMenusWithDetail(roleId);
@@ -201,7 +201,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 批量设置角色的菜单权限（HTTP 204）。
         /// 请求体：<c>{ "roleId": 1, "menuIds": "1,2,3" }</c>
         /// </summary>
-        [HttpPost]
+        [HttpPost("setmenus")]
         public void SetMenus([FromBody] SetMenusRequest request)
         {
             var menuIdList = new List<int>();
@@ -219,7 +219,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 为角色添加菜单权限
         /// </summary>
-        [HttpPost]
+        [HttpPost("addmenu")]
         public AdminRoleMenu AddMenu([FromBody] RoleMenuRequest request)
         {
             return _roleMenuService.AddMenuToRole(request.RoleId, request.MenuId);
@@ -228,7 +228,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 移除角色的菜单权限（HTTP 204）
         /// </summary>
-        [HttpPost]
+        [HttpPost("removemenu")]
         public void RemoveMenu([FromBody] RoleMenuRequest request)
         {
             _roleMenuService.RemoveMenuFromRole(request.RoleId, request.MenuId);
@@ -237,7 +237,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 复制角色菜单权限（HTTP 204）
         /// </summary>
-        [HttpPost]
+        [HttpPost("copymenus")]
         public void CopyMenus([FromBody] CopyMenusRequest request)
         {
             _roleMenuService.CopyMenuPermissions(request.FromRoleId, request.ToRoleId);
@@ -246,7 +246,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 获取拥有指定菜单的角色列表
         /// </summary>
-        [HttpGet]
+        [HttpGet("getrolesbymenu")]
         public List<AdminRole> GetRolesByMenu(int menuId)
         {
             return _roleMenuService.GetRolesByMenuId(menuId);

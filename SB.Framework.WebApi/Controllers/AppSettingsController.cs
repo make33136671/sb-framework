@@ -17,8 +17,8 @@ namespace SB.Framework.WebApi.Controllers;
 /// 保存 / 上传 / 回滚后默认触发 AppShutdownHelper.GracefulStop，让 systemd 拉起新进程加载最新配置。
 /// </summary>
 [ApiController]
-[Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin)]
-[Route("[controller]/[action]")]
+[Authorize(Policy = AuthSchemes.JwtAdmin)]
+[Route("admin/appsettings")]
 public class AppSettingsController : Controller
 {
     private readonly AppSettingsService _service;
@@ -31,12 +31,12 @@ public class AppSettingsController : Controller
     }
 
     /// <summary>取当前 appsettings.json 原文 + 解析对象 + 元数据</summary>
-    [HttpGet]
+    [HttpGet("get")]
     public object Get() => _service.Get();
 
     /// <summary>下载 appsettings.json（PhysicalFile，浏览器另存为）</summary>
     /// <exception cref="ApiException">配置文件不存在（404）</exception>
-    [HttpGet]
+    [HttpGet("download")]
     public IActionResult Download()
     {
         var path = _service.AppSettingsPath;
@@ -50,7 +50,7 @@ public class AppSettingsController : Controller
     /// 保存新内容（接收 raw JSON 字符串）。
     /// restart=true 时调 AppShutdownHelper.GracefulStop 重启生效。
     /// </summary>
-    [HttpPost]
+    [HttpPost("save")]
     public object Save([FromBody] SaveAppSettingsRequest req)
     {
         var op = HttpContext.User.Username();
@@ -101,22 +101,22 @@ public class AppSettingsController : Controller
     }
 
     /// <summary>Diff 预览：返回当前原文 + 提交的新内容，前端做差异展示</summary>
-    [HttpPost]
+    [HttpPost("diff")]
     public object Diff([FromBody] SaveAppSettingsRequest req) => _service.Diff(req.RawText);
 
     /// <summary>历史 .bak 列表（时间倒序，最多 30 条）</summary>
-    [HttpGet]
+    [HttpGet("history")]
     public object History() => _service.History();
 
     /// <summary>查看指定 .bak 内容</summary>
-    [HttpGet]
+    [HttpGet("historycontent")]
     public object HistoryContent(string fileName) => _service.HistoryContent(fileName);
 
     /// <summary>
     /// 回滚到指定 .bak。
     /// 当前 appsettings.json 会先存为新 .bak，然后覆盖回 .bak 内容。restart 参数同 Save。
     /// </summary>
-    [HttpPost]
+    [HttpPost("rollback")]
     public object Rollback([FromBody] RollbackRequest req)
     {
         var op = HttpContext.User.Username();

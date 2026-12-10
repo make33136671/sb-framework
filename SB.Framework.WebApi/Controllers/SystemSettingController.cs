@@ -6,7 +6,7 @@ using SB.Framework.Services;
 
 namespace SB.Framework.WebApi.Controllers
 {
-    [ApiController, Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin), Route("[controller]/[action]")]
+    [ApiController, Authorize(Policy = AuthSchemes.JwtAdmin), Route("admin/systemsetting")]
     public class SystemSettingController : Controller
     {
         private readonly ILogger<SystemSettingController> _logger;
@@ -28,7 +28,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <param name="page">页码</param>
         /// <param name="pageSize">单页系统设置数量</param>
         /// <returns>系统设置分页对象</returns>
-        [HttpGet]
+        [HttpGet("list")]
         public PagedResult<object> List(string key = "", string name = "", string field = "", string order = "", int page = 1, int pageSize = 10)
         {
             return _systemSettingService.GetList(key, name, field, order, page, pageSize);
@@ -53,7 +53,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 按 Key 精确查询单个系统设置项（前端按 key 取配置值用）
         /// </summary>
-        [HttpGet]
+        [HttpGet("getbykey")]
         public SystemSetting GetByKey(string key)
         {
             if (string.IsNullOrWhiteSpace(key)) throw ApiException.Validation("key 不能为空");
@@ -75,7 +75,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 更新系统设置，返回保存后的设置项
         /// </summary>
-        [HttpPost]
+        [HttpPost("edit")]
         public SystemSetting Edit([FromBody] SystemSetting systemSetting)
         {
             return _systemSettingService.Edit(systemSetting);

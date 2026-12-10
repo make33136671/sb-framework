@@ -7,7 +7,7 @@ using SB.Framework.Models;
 
 namespace SB.Framework.WebApi.Controllers
 {
-    [ApiController, Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin), Route("[controller]/[action]")]
+    [ApiController, Authorize(Policy = AuthSchemes.JwtAdmin), Route("admin/loginlog")]
     public class LoginLogController : Controller
     {
         private readonly IFreeSql _fsql;
@@ -20,7 +20,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 登录日志分页查询
         /// </summary>
-        [HttpGet]
+        [HttpGet("list")]
         public PagedResult<LoginLog> List(int? userType = null, string? username = null, int? status = null,
             DateTime? startDate = null, DateTime? endDate = null,
             int page = 1, int pageSize = 20)

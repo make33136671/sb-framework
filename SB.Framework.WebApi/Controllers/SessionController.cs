@@ -19,7 +19,8 @@ namespace SB.Framework.WebApi.Controllers;
 /// DELETE /admin/session/revoke?memberId=1   # 踢掉该用户当前会话（账号级下线）
 /// </code>
 /// </summary>
-[ApiController, Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin)]
+[ApiController, Authorize(Policy = AuthSchemes.JwtAdmin)]
+[Route("admin/session")]
 public class SessionController : ControllerBase
 {
     private readonly AppSessionService _sessions;
@@ -35,7 +36,7 @@ public class SessionController : ControllerBase
     /// 查询会员当前登录会话。
     /// 返回 <c>{ online, session }</c>：<c>online=false</c> 表示该账号当前不在线（无会话 / 已踢 / 已过期）。
     /// </summary>
-    [HttpGet]
+    [HttpGet("detail")]
     public async Task<object> Detail([FromQuery] int memberId)
     {
         var member = _members.Select.Where(m => m.Id == memberId).First();
@@ -72,7 +73,7 @@ public class SessionController : ControllerBase
     /// 保证 Redis / 进程重启后不会复活。
     /// </summary>
     /// <returns>204 无响应体</returns>
-    [HttpDelete]
+    [HttpDelete("revoke")]
     public async Task<IActionResult> Revoke([FromQuery] int memberId, [FromQuery] string? reason = null)
     {
         var member = _members.Select.Where(m => m.Id == memberId).First();
@@ -93,7 +94,7 @@ public class SessionController : ControllerBase
     /// <summary>
     /// 等价写法（语义更直白）：<c>POST /admin/session/logout?memberId=1</c>。
     /// </summary>
-    [HttpPost]
+    [HttpPost("logout")]
     public Task<IActionResult> Logout([FromQuery] int memberId)
         => Revoke(memberId, SessionRevokeReason.KickedByAdmin);
 }

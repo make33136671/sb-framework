@@ -6,7 +6,7 @@ using SB.Framework.Services;
 
 namespace SB.Framework.WebApi.Controllers
 {
-    [ApiController, Authorize(AuthenticationSchemes = "JwtAdmin"), Route("[controller]/[action]")]
+    [ApiController, Authorize(Policy = "JwtAdmin"), Route("admin/emailconfig")]
     public class EmailConfigController : Controller
     {
         private readonly IFreeSql _fsql;
@@ -20,7 +20,7 @@ namespace SB.Framework.WebApi.Controllers
 
         #region SMTP 配置管理
 
-        [HttpGet]
+        [HttpGet("getconfig")]
         public async Task<object> GetConfig()
         {
             var config = await _fsql.Select<EmailConfig>().OrderBy(c => c.Id).FirstAsync();
@@ -36,7 +36,7 @@ namespace SB.Framework.WebApi.Controllers
             };
         }
 
-        [HttpPost]
+        [HttpPost("saveconfig")]
         public async Task SaveConfig([FromBody] EmailConfigSaveDto dto)
         {
             var config = await _fsql.Select<EmailConfig>().OrderBy(c => c.Id).FirstAsync();
@@ -74,7 +74,7 @@ namespace SB.Framework.WebApi.Controllers
 
         #region 邮件模板管理
 
-        [HttpGet]
+        [HttpGet("gettemplates")]
         public async Task<PagedResult<EmailTemplate>> GetTemplates(int page = 1, int pageSize = 20)
         {
             var list = await _fsql.Select<EmailTemplate>().OrderBy(t => t.Id).Page(page, pageSize).ToListAsync();
@@ -82,7 +82,7 @@ namespace SB.Framework.WebApi.Controllers
             return PagedResult<EmailTemplate>.From(list, total, page, pageSize);
         }
 
-        [HttpGet]
+        [HttpGet("gettemplate")]
         public async Task<EmailTemplate> GetTemplate(int id)
         {
             var template = await _fsql.Select<EmailTemplate>().Where(t => t.Id == id).FirstAsync();
@@ -90,7 +90,7 @@ namespace SB.Framework.WebApi.Controllers
             return template;
         }
 
-        [HttpPost]
+        [HttpPost("savetemplate")]
         public async Task SaveTemplate([FromBody] EmailTemplateSaveDto dto)
         {
             if (dto.Id == 0)
@@ -131,7 +131,7 @@ namespace SB.Framework.WebApi.Controllers
 
         #region 邮件日志管理
 
-        [HttpGet]
+        [HttpGet("getlogs")]
         public async Task<PagedResult<EmailLog>> GetLogs(int page = 1, int pageSize = 20, EmailStatus? status = null)
         {
             var query = _fsql.Select<EmailLog>();
@@ -143,7 +143,7 @@ namespace SB.Framework.WebApi.Controllers
             return PagedResult<EmailLog>.From(list, total, page, pageSize);
         }
 
-        [HttpGet]
+        [HttpGet("getlog")]
         public async Task<EmailLog> GetLog(int id)
         {
             var log = await _fsql.Select<EmailLog>().Where(l => l.Id == id).FirstAsync();
@@ -155,7 +155,7 @@ namespace SB.Framework.WebApi.Controllers
 
         #region Resend 配置管理
 
-        [HttpGet]
+        [HttpGet("getresendconfig")]
         public async Task<object> GetResendConfig()
         {
             var apiKey = (await _fsql.Select<SystemSetting>().Where(s => s.Key == "Email_ResendApiKey").FirstAsync())?.DataContent;
@@ -170,7 +170,7 @@ namespace SB.Framework.WebApi.Controllers
             };
         }
 
-        [HttpPost]
+        [HttpPost("saveresendconfig")]
         public async Task SaveResendConfig([FromBody] ResendConfigSaveDto dto)
         {
             if (!string.IsNullOrEmpty(dto.ApiKey) && dto.ApiKey != "******")
@@ -179,14 +179,14 @@ namespace SB.Framework.WebApi.Controllers
             await SaveSystemSettingAsync("Email_ResendFromName", dto.FromName);
         }
 
-        [HttpGet]
+        [HttpGet("getprovider")]
         public async Task<object> GetProvider()
         {
             var setting = await _fsql.Select<SystemSetting>().Where(s => s.Key == "Email_Provider").FirstAsync();
             return new { Provider = setting?.DataContent ?? "GoogleSmtp" };
         }
 
-        [HttpPost]
+        [HttpPost("setprovider")]
         public async Task SetProvider([FromBody] SetProviderRequest request)
         {
             await SaveSystemSettingAsync("Email_Provider", request.Provider);

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Authorization;
 using SB.Framework.Core;
 using SB.Framework.Core.Middleware;
 using SB.Framework.Core.Util;
@@ -150,6 +151,9 @@ public static class SbFrameworkExtensions
         {
             builder.Services.AddFreeSql(configuration);
             builder.Services.AddJwtAuthentication(configuration);
+            // 用户面 token 签发器（接口在 Core，实现在 WebApi）：登录必须走它，才能保证
+            // jti / TokenVersion / 会话表三者一致（docs/API_REDESIGN_PLAN.md §3.5）
+            builder.Services.AddScoped<SB.Framework.Core.Authentication.IAppTokenIssuer, AppTokenIssuer>();
 
             // ▲[F-2] 业务服务注册：遍历 catalog.AllScanAssemblies，[AutoDependencyInjection] 自动扫
             //   （框架Services → 各feature(短名排序) → 项目程序集，后注册覆盖先注册）
@@ -183,6 +187,29 @@ public static class SbFrameworkExtensions
             builder.Services.AddMemoryCache();
         }
 
+        // 授权策略：为两套 JWT 方案各注册一个<显式>策略。
+        // 踩坑：控制器上写 [Authorize(AuthenticationSchemes = "...")] 而不指定 Policy 时，
+        // 授权中间件走的是「forward 选择」语义，会用一个空的 ClaimsPrincipal 覆盖
+        // context.User（实测：认证后 isAuth=True，进入授权后变 False，接口一律 401）。
+        // 显式策略会正确地使用该方案的认证结果。
+        builder.Services.AddAuthorization(options =>
+        {
+            foreach (var scheme in new[] { AuthSchemes.JwtAdmin, AuthSchemes.JwtApp })
+            {
+                options.AddPolicy(scheme, policy => policy
+                    .AddAuthenticationSchemes(scheme)
+                    .RequireAuthenticatedUser());
+            }
+
+            // 兜底默认策略：任一 scheme 认证通过即放行。
+            // 不设的话，未显式写 Policy 的 [Authorize] 会用 framework 默认策略，
+            // 而 framework 默认策略只认 DefaultScheme 那一个，另一套 token 会被误拒。
+            options.DefaultPolicy = new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder(
+                    AuthSchemes.JwtAdmin, AuthSchemes.JwtApp)
+                .RequireAuthenticatedUser()
+                .Build();
+        });
+
         builder.Services.AddCorsPolicy(configuration);
         // 反向代理头信任策略（X-Forwarded-Host / Port / Proto），修「访问链接丢端口」
         builder.Services.AddForwardedHeaders(configuration);
@@ -195,17 +222,23 @@ public static class SbFrameworkExtensions
         builder.Services.Configure<FormOptions>(o =>
             o.MultipartBodyLengthLimit = 500L * 1024 * 1024);
 
-        // 约定式路由与运行时守卫所需的程序集集合（框架 WebApi + 全部 feature）
-        var conventionAssemblies = new List<System.Reflection.Assembly> { typeof(SbFrameworkExtensions).Assembly };
-        conventionAssemblies.AddRange(catalog.FeatureAssemblies);
-
         var mvc = builder.Services.AddControllersWithViews(options =>
         {
             options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
-            // RESTful 路由分层：/admin（管理面，JwtAdmin） vs /api（用户面，JwtApp）。
-            // 取代旧的 AdminRoutePrefixConvention：路径由「控制器名+动作名」机械推导成小写，
-            // 显式绝对路由的控制器保持原样（docs/API_REDESIGN_PLAN.md §1 / §3）。
-            options.Conventions.Add(new RestfulRouteConvention(conventionAssemblies));
+            // 【安全兜底，必须保留】全站默认「需要认证」。
+            // 背景：框架历史上从未调用 UseAuthentication/UseAuthorization 的正确组合，
+            // 接口实际上并不可控；加上 FallbackPolicy 后，任何忘记标 [Authorize] 的新接口
+            // 默认也是「必须登录」，再由 [AllowAnonymous] 显式开放（安装向导 / 登录接口）。
+            options.Filters.Add(new Microsoft.AspNetCore.Mvc.Authorization.AuthorizeFilter(
+                new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder(
+                        AuthSchemes.JwtAdmin, AuthSchemes.JwtApp)
+                    .RequireAuthenticatedUser()
+                    .Build()));
+            // RESTful 路由分层（docs/API_REDESIGN_PLAN.md §1）：路径直接写在各控制器上
+            // （[Route("admin/member")] + [HttpGet("list")]），不再依赖运行时约定。
+            // 踩坑：IApplicationModelConvention 要到 Adapters 阶段才执行，而 [ApiController]
+            // 的属性路由校验在 Provider 阶段已完成，晚到的约定救不回来（启动即抛
+            // "does not have an attribute route"）；显式写路由没有这个时序问题。
             var excludeControllers = configuration.GetSection("ExcludeControllers").Get<string[]>();
             if (excludeControllers?.Length > 0)
                 options.Conventions.Add(new ControllerExclusionConvention(excludeControllers));
@@ -217,6 +250,7 @@ public static class SbFrameworkExtensions
         // Content-Type 守卫：契约不符直接 415 + ProblemDetails，而不是把参数绑成 null
         // 让业务层误报「账号密码错误」（docs/API_REDESIGN_PLAN.md §6 第 3 条）
         mvc.AddContentTypeGuard();
+
 
         // 注册框架自身 WebApi 程序集中的控制器（SetupController / ManagerController 等）
         // AddControllersWithViews 默认只扫描入口程序集，必须显式添加框架程序集
@@ -231,6 +265,7 @@ public static class SbFrameworkExtensions
         // ★[F-4b] 从路由移除被禁模块的 Controller（按 FullName 匹配，空黑名单时 filter 内部早退无副作用）
         mvc.ConfigureApplicationPartManager(apm =>
             apm.FeatureProviders.Add(new DisabledModuleControllerFilter(bannedControllerNames)));
+
 
         AppTime.Initialize(configuration["TimeZone"]);
         return builder;
@@ -272,20 +307,23 @@ public static class SbFrameworkExtensions
         app.UseStaticFiles();
         app.UseMiddleware<SetupMiddleware>();
         app.UseRouting();
-        // 开发万能 Key（X-Dev-Key → 超管身份）。默认关闭：配置为空或 Production 环境时完全无效。
-        // 必须在认证/授权之前注入身份，且旁路限流（见 UseRateLimiter 下的条件）。
-        app.UseMiddleware<DevAccessKeyMiddleware>();
-        if (DevAccessKeyMiddleware.IsEnabled(app.Environment))
-        {
-            Log.Logger.Warning("开发万能 Key 已启用（X-Dev-Key），严禁用于生产环境！");
-        }
-
         // API Key 全局身份中间件：有效 sk_ key → 设 context.User 为归属账号的 JwtAdmin 身份，
         // 使 /agent/* 和 /admin/* 接口用同一 Bearer Token 统一访问。
         // 功能包未加载时内部无副作用，故无条件挂载。
         if (isInstalled)
             app.UseMiddleware<ApiKeyMiddleware>();
 
+        // 必须先 UseAuthentication 再 UseAuthorization：少了这一句，[Authorize] 永远拿不到
+        app.UseAuthentication();
+
+        // 开发万能 Key（X-Dev-Key → 超管身份）。默认关闭：配置为空或 Production 环境时完全无效。
+        // 必须放在 UseAuthentication 之后：认证中间件在成功认证时会重写 context.User，
+        // 放在它之前注入的身份会被覆盖掉（表现为「Key 对了照样 401」）。
+        app.UseMiddleware<DevAccessKeyMiddleware>();
+        if (DevAccessKeyMiddleware.IsEnabled(app.Environment))
+        {
+            Log.Logger.Warning("开发万能 Key 已启用（X-Dev-Key），严禁用于生产环境！");
+        }
         app.UseAuthorization();
         app.UseSwaggerDoc();
 

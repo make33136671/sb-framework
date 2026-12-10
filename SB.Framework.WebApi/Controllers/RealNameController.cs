@@ -7,7 +7,7 @@ using SB.Framework.Core.Expand;
 
 namespace SB.Framework.WebApi.Controllers
 {
-    [ApiController, Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin), Route("[controller]/[action]")]
+    [ApiController, Authorize(Policy = AuthSchemes.JwtAdmin), Route("admin/realname")]
     public class RealNameController : Controller
     {
         private readonly RealNameService _service;
@@ -20,7 +20,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 实名审核分页列表
         /// </summary>
-        [HttpGet]
+        [HttpGet("list")]
         public PagedResult<object> List(RealNameStatus? status = null, string? keyword = null,
             string field = "", string order = "", int page = 1, int pageSize = 20)
         {
@@ -30,13 +30,13 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 实名申请详情
         /// </summary>
-        [HttpGet]
+        [HttpGet("detail")]
         public MemberRealName Detail(int id) => _service.Detail(id);
 
         /// <summary>
         /// 通过实名审核（纯命令，无响应体）
         /// </summary>
-        [HttpPost]
+        [HttpPost("approve")]
         public void Approve([FromQuery] int id)
         {
             int adminId = HttpContext.User.Id();
@@ -46,7 +46,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 驳回实名审核（纯命令，无响应体）
         /// </summary>
-        [HttpPost]
+        [HttpPost("reject")]
         public void Reject([FromBody] RejectRealNameRequest request)
         {
             int adminId = HttpContext.User.Id();

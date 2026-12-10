@@ -40,7 +40,7 @@ public sealed class DevAccessKeyMiddleware
 
     /// <summary>是否处于「可启用」状态（非生产 + 已配置）。启动时打 WARN 用。</summary>
     public static bool IsEnabled(IHostEnvironment env)
-        => !env.IsProduction() && !string.IsNullOrWhiteSpace(AppGlobal.AppSettings?.DevAccessKey);
+        => DevAccessKeyMatcher.IsEnabled(env);
 
     public async Task InvokeAsync(HttpContext context)
     {

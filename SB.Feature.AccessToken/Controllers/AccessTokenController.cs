@@ -14,7 +14,7 @@ namespace SB.Feature.AccessToken.Controllers
     /// 提权防护:仅 super 可签发 FullAccess(god)key 或绑定到 super 账号;FullAccess 必须设有限 TTL。
     /// </summary>
     [ApiController]
-    [Authorize(AuthenticationSchemes = "JwtAdmin")]
+    [Authorize(Policy = "JwtAdmin")]
     [Route("/admin/AccessToken/[action]")]
     public class AccessTokenController : ControllerBase
     {

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
@@ -56,7 +57,10 @@ public static class JwtSetup
                 {
                     OnMessageReceived = context =>
                     {
-                        var task = HandleApiKey(context);
+                        // 开发万能 Key 优先：直接在认证层认下身份并经 context.Success() 短路，
+                        // 这样 [Authorize(AuthenticationSchemes = ...)] 的 handler 会复用该 principal
+                        // （中间件里提前设置 context.User 会被授权阶段的认证覆盖掉）。
+                        if (DevAccessKeyMatcher.TryAccept(context)) return Task.CompletedTask;                        var task = HandleApiKey(context);
                         UseQueryAccessTokenForWebSocket(context);
                         return task;
                     },
@@ -67,7 +71,7 @@ public static class JwtSetup
             });
 
         services
-            .AddAuthentication(AuthSchemes.JwtApp)
+            .AddAuthentication()
             .AddJwtBearer(AuthSchemes.JwtApp, options =>
             {
                 // 配置键兼容：优先 JwtApp，回退旧名 JwtApi（配置节迁移期）
@@ -107,6 +111,10 @@ public static class JwtSetup
                     },
                     OnMessageReceived = context =>
                     {
+                        // 开发万能 Key 优先：直接在认证层认下身份并经 context.Success() 短路，
+                        // 这样 [Authorize(AuthenticationSchemes = ...)] 的 handler 会复用该 principal
+                        // （中间件里提前设置 context.User 会被授权阶段的认证覆盖掉）。
+                        if (DevAccessKeyMatcher.TryAccept(context)) return Task.CompletedTask;
                         var task = HandleApiKey(context);
                         UseQueryAccessTokenForWebSocket(context);
                         return task;
@@ -116,8 +124,23 @@ public static class JwtSetup
                 };
             });
 
+        // ── 默认方案配置（踩坑记录）────────────────────────────────────────────
+        // 1) AddAuthentication(string) 会覆盖 DefaultScheme。两套 scheme 各调一次时，
+        //    后一次会把默认方案改成 JwtApp —— UseAuthentication() 去认证 JwtApp 拿不到
+        //    JwtAdmin 的 token，已认证的 principal 会被清空，表现为「token 正确也 401」。
+        // 2) 反过来，默认方案只留一个时，[Authorize(Policy=...)] 若没显式指定 scheme
+        //    也会拿错结果。所以这里统一定义：
+        //      · DefaultScheme/DefaultChallengeScheme = JwtAdmin（管理面为主）
+        //      · DefaultPolicy = 「任一 scheme 认证通过即可」→ 不写 Policy 的 [Authorize] 行为可预期
+        services.Configure<AuthenticationOptions>(o =>
+        {
+            o.DefaultScheme = AuthSchemes.JwtAdmin;
+            o.DefaultChallengeScheme = AuthSchemes.JwtAdmin;
+        });
+
         // 会话校验默认实现（空实现）；业务层注册 IAppSessionValidator 实现来覆盖
         services.TryAddSingleton<IAppSessionValidator, NoopAppSessionValidator>();
+
 
         return services;
     }
@@ -177,10 +200,8 @@ internal static class JwtFailureResponder
 {
     public static Task OnChallengeAsync(JwtBearerChallengeContext context)
     {
-        context.HandleResponse(); // 阻止默认空响应
-        if (context.Response.HasStarted)
+        context.HandleResponse(); // 阻止默认空响应        if (context.Response.HasStarted)
             return Task.CompletedTask;
-
         var (code, detail) = ResolveChallenge(context);
         return ProblemWriter.WriteAsync(context.HttpContext, StatusCodes.Status401Unauthorized, code, detail);
     }
@@ -209,8 +230,7 @@ internal static class JwtFailureResponder
 internal static class ProblemWriter
 {
     public static async Task WriteAsync(HttpContext http, int status, string code, string detail)
-    {
-        if (http.Response.HasStarted) return;
+    {        if (http.Response.HasStarted) return;
 
         http.Response.StatusCode = status;
         http.Response.ContentType = "application/problem+json; charset=utf-8";

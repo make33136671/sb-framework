@@ -17,7 +17,8 @@ namespace SB.Framework.WebApi.Controllers;
 /// 成功直接返回数据（无信封），失败由全局中间件映射成 ProblemDetails。
 /// </summary>
 [ApiController,
-    Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin)]
+    Authorize(Policy = AuthSchemes.JwtAdmin)]
+    [Route("admin/auth")]
 public class AuthController : Controller
 {
     private readonly ILogger<AuthController> _logger;
@@ -52,13 +53,13 @@ public class AuthController : Controller
     /// <summary>
     /// 退出管理系统（无响应体：HTTP 204）
     /// </summary>
-    [HttpPost, AllowAnonymous]
+    [HttpPost("logout"), AllowAnonymous]
     public IActionResult Logout() => NoContent();
 
     /// <summary>
     /// 修改密码
     /// </summary>
-    [HttpPost]
+    [HttpPost("changepassword")]
     public IActionResult ChangePassword([FromBody] ChangePasswordRequest request)
     {
         _adminService.ChangePassword(request.OldPassword, request.NewPassword);
@@ -68,7 +69,7 @@ public class AuthController : Controller
     /// <summary>
     /// 修改头像
     /// </summary>
-    [HttpPost]
+    [HttpPost("changeavatar")]
     public async Task<IActionResult> ChangeAvatar([FromBody] ChangeAvatarRequest request)
     {
         await _adminService.ChangeAvatarAsync(request.Avatar);
@@ -78,7 +79,7 @@ public class AuthController : Controller
     /// <summary>
     /// 修改个人资料
     /// </summary>
-    [HttpPost]
+    [HttpPost("updateprofile")]
     public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequest request)
     {
         await _adminService.UpdateProfileAsync(request.Name, request.Nickname);
@@ -104,19 +105,19 @@ public class AuthController : Controller
     /// <summary>
     /// 获取绑定谷歌验证器信息
     /// </summary>
-    [HttpGet]
+    [HttpGet("getgooglecodeinfo")]
     public object GetGoogleCodeInfo() => _adminService.GetGoogleCodeInfo();
 
     /// <summary>
     /// 获取验证器二维码
     /// </summary>
-    [HttpGet]
+    [HttpGet("getgooglecodeqr")]
     public object GetGoogleCodeQR() => _adminService.GetGoogleCodeQR();
 
     /// <summary>
     /// 绑定验证器
     /// </summary>
-    [HttpPost]
+    [HttpPost("postbindgooglecode")]
     public IActionResult PostBindGoogleCode([FromBody] BindGoogleCodeRequest request)
     {
         _adminService.BindGoogleCode(request.Code, request.Password);
@@ -126,7 +127,7 @@ public class AuthController : Controller
     /// <summary>
     /// 解绑谷歌验证器
     /// </summary>
-    [HttpPost]
+    [HttpPost("unbindgooglecode")]
     public IActionResult UnbindGoogleCode([FromBody] UnbindGoogleCodeRequest request)
     {
         _adminService.UnbindGoogleCode(request.TotpCode, request.Password);

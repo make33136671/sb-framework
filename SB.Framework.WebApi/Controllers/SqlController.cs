@@ -6,7 +6,7 @@ using SB.Framework.Services;
 
 namespace SB.Framework.WebApi.Controllers
 {
-    [ApiController, Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin), Route("[controller]/[action]")]
+    [ApiController, Authorize(Policy = AuthSchemes.JwtAdmin), Route("admin/sql")]
     public class SqlController : Controller
     {
         private readonly SqlService _service;
@@ -19,7 +19,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 执行 SQL
         /// </summary>
-        [HttpPost]
+        [HttpPost("execute")]
         public object Execute([FromBody] ExecuteSqlRequest request)
         {
             return _service.Execute(request.Sql);
@@ -29,7 +29,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 导出查询结果为 CSV
         /// </summary>
         /// <exception cref="ApiException">导出失败（400，由全局中间件映射为 ProblemDetails）</exception>
-        [HttpPost]
+        [HttpPost("exportcsv")]
         public IActionResult ExportCsv([FromBody] ExecuteSqlRequest request)
         {
             try

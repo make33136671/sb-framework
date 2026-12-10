@@ -6,7 +6,7 @@ using SB.Framework.Services;
 
 namespace SB.Framework.WebApi.Controllers
 {
-    [ApiController, Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin), Route("[controller]/[action]")]
+    [ApiController, Authorize(Policy = AuthSchemes.JwtAdmin), Route("admin/logviewer")]
     public class LogViewerController : Controller
     {
         private readonly LogViewerService _service;
@@ -19,13 +19,13 @@ namespace SB.Framework.WebApi.Controllers
         /// <summary>
         /// 获取日志文件列表
         /// </summary>
-        [HttpGet]
+        [HttpGet("files")]
         public object Files() => _service.GetFiles();
 
         /// <summary>
         /// 读取日志文件内容（archive 可选，指定归档子目录）
         /// </summary>
-        [HttpGet]
+        [HttpGet("read")]
         public object Read(string fileName, int tail = 500, string? archive = null)
             => _service.ReadFile(fileName, tail, archive);
 
@@ -33,7 +33,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 下载日志文件（archive 可选，指定归档子目录）
         /// </summary>
         /// <exception cref="ApiException">文件不存在（404，由全局中间件映射为 ProblemDetails）</exception>
-        [HttpGet]
+        [HttpGet("download")]
         public IActionResult Download(string fileName, string? archive = null)
         {
             var filePath = _service.GetFilePath(fileName, archive);
@@ -52,7 +52,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <param name="level">级别 info/warning/error/all,逗号分隔;空 = "warning,error"</param>
         /// <param name="tail">每个文件取尾部 N 行,默认 1000,0 = 不截断</param>
         /// <param name="contains">关键字过滤(子串匹配,大小写不敏感)</param>
-        [HttpGet]
+        [HttpGet("diag")]
         public IActionResult Diag(string? date = null, string? level = null, int tail = 1000, string? contains = null)
         {
             var result = _service.QueryDiag(date, level, tail, contains);
