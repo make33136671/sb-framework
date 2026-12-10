@@ -1,4 +1,6 @@
+using System.Dynamic;
 using Microsoft.AspNetCore.Authorization;
+using SB.Framework.Core.Attribute;
 using Microsoft.AspNetCore.Mvc;
 using SB.Framework.Core.Expand;
 using SB.Framework.Core.Util;
@@ -29,15 +31,16 @@ public class AppSettingsController : Controller
 
     /// <summary>取当前 appsettings.json 原文 + 解析对象 + 元数据</summary>
     [HttpGet]
-    public Result Get() => _service.Get();
+    public object Get() => _service.Get();
 
     /// <summary>下载 appsettings.json（PhysicalFile，浏览器另存为）</summary>
+    /// <exception cref="ApiException">配置文件不存在（404）</exception>
     [HttpGet]
     public IActionResult Download()
     {
         var path = _service.AppSettingsPath;
         if (!System.IO.File.Exists(path))
-            return NotFound(new { code = -1, message = "配置文件不存在" });
+            throw ApiException.NotFound("配置文件不存在");
 
         return PhysicalFile(path, "application/json", "appsettings.json");
     }
@@ -47,25 +50,31 @@ public class AppSettingsController : Controller
     /// restart=true 时调 AppShutdownHelper.GracefulStop 重启生效。
     /// </summary>
     [HttpPost]
-    public Result Save([FromForm] SaveAppSettingsRequest req)
+    public object Save([FromBody] SaveAppSettingsRequest req)
     {
         var op = HttpContext.User.Username();
         var result = _service.Save(req.RawText, op);
-        if (result.Code == 0 && req.Restart)
+        if (req.Restart)
         {
             AppShutdownHelper.GracefulStop(_appLifetime);
-            return Void;
+            // 恢复：旧实现返回「保存结果 + 重启标记 + 提示文案」的合并对象，不能只回重启标记
+            return MergeSaveResult(result, new
+            {
+                restartScheduled = true,
+                message = "已保存，应用将在 1.5 秒后优雅重启",
+            });
         }
         return result;
     }
 
     /// <summary>
     /// 上传 appsettings.json（multipart 整文件替换）。
-    /// 内容会先 JSON 校验通过才接受。restart 参数同 Save。
+    /// 内容会先 JSON 校验通过才接受。restart 参数同 Save（走查询串 <c>?restart=false</c>）。
     /// </summary>
     [HttpPost]
     [RequestSizeLimit(2 * 1024 * 1024)]
-    public async Task<Result> Upload(IFormFile file, [FromForm] bool restart = true)
+    [AllowMultipart("appsettings.json 整文件替换，必须走 multipart/form-data")]
+    public async Task<object> Upload([FromForm] IFormFile file, [FromQuery] bool restart = true)
     {
         if (file == null || file.Length == 0)
             throw ApiException.BusinessRule("请选择文件");
@@ -81,52 +90,82 @@ public class AppSettingsController : Controller
 
         var op = HttpContext.User.Username();
         var result = _service.Save(text, $"{op}（上传 {file.FileName}）");
-        if (result.Code == 0 && restart)
+        if (restart)
         {
             AppShutdownHelper.GracefulStop(_appLifetime);
-            return Void;
+            // 恢复：与 Save 一致，旧实现返回「重启标记 + 提示文案」对象主体
+            return new { restartScheduled = true, message = "已上传保存，应用将在 1.5 秒后优雅重启" };
         }
         return result;
     }
 
     /// <summary>Diff 预览：返回当前原文 + 提交的新内容，前端做差异展示</summary>
     [HttpPost]
-    public Result Diff([FromForm] SaveAppSettingsRequest req) => _service.Diff(req.RawText);
+    public object Diff([FromBody] SaveAppSettingsRequest req) => _service.Diff(req.RawText);
 
     /// <summary>历史 .bak 列表（时间倒序，最多 30 条）</summary>
     [HttpGet]
-    public Result History() => _service.History();
+    public object History() => _service.History();
 
     /// <summary>查看指定 .bak 内容</summary>
     [HttpGet]
-    public Result HistoryContent(string fileName) => _service.HistoryContent(fileName);
+    public object HistoryContent(string fileName) => _service.HistoryContent(fileName);
 
     /// <summary>
     /// 回滚到指定 .bak。
     /// 当前 appsettings.json 会先存为新 .bak，然后覆盖回 .bak 内容。restart 参数同 Save。
     /// </summary>
     [HttpPost]
-    public Result Rollback([FromForm] RollbackRequest req)
+    public object Rollback([FromBody] RollbackRequest req)
     {
         var op = HttpContext.User.Username();
         var result = _service.Rollback(req.FileName, op);
-        if (result.Code == 0 && req.Restart)
+        if (req.Restart)
         {
             AppShutdownHelper.GracefulStop(_appLifetime);
-            return Void;
+            // 恢复：回滚成功结果 + 重启标记，旧实现返回合并对象
+            return MergeSaveResult(result, new
+            {
+                restartScheduled = true,
+                message = "已回滚，应用将在 1.5 秒后优雅重启",
+            });
         }
         return result;
     }
+
+    /// <summary>
+    /// 把 <see cref="AppSettingsService"/> 返回的匿名对象与附加字段合并成一个扁平对象
+    /// （复刻旧 <c>Result.Success(new { ((dynamic)result.Data!).path, ..., restartScheduled })</c> 的响应形状）。
+    /// </summary>
+    private static object MergeSaveResult(object? saveResult, object? extra)
+    {
+        var merged = new ExpandoObject() as IDictionary<string, object?>;
+#pragma warning disable SB0001 // 反射展开匿名对象，避免依赖 dynamic（无需 Microsoft.CSharp 运行时绑定）
+        if (saveResult != null)
+            foreach (var p in saveResult.GetType().GetProperties())
+                merged[p.Name] = p.GetValue(saveResult);
+        if (extra != null)
+            foreach (var p in extra.GetType().GetProperties())
+                merged[p.Name] = p.GetValue(extra);
+#pragma warning restore SB0001
+        return merged;
+    }
 }
 
-public class SaveAppSettingsRequest
+/// <summary>保存 appsettings.json 请求体</summary>
+public sealed record SaveAppSettingsRequest
 {
+    /// <summary>新的 JSON 全文</summary>
     public string RawText { get; set; } = "";
+    /// <summary>保存后是否优雅重启以生效（默认 true）</summary>
     public bool Restart { get; set; } = true;
 }
 
-public class RollbackRequest
+/// <summary>回滚 appsettings.json 请求体</summary>
+public sealed record RollbackRequest
 {
+    /// <summary>历史 .bak 文件名</summary>
     public string FileName { get; set; } = "";
+    /// <summary>回滚后是否优雅重启以生效（默认 true）</summary>
     public bool Restart { get; set; } = true;
 }

@@ -95,6 +95,15 @@ namespace SB.Framework.Models
         /// </summary>
         [Column(Name = "IsDeleted", IsNullable = false, InsertValueSql = "false")]
         public bool IsDeleted { get; set; }
+
+        /// <summary>
+        /// 令牌版本号（docs/API_REDESIGN_PLAN.md §3.5.8）。
+        /// 签发 token 时写入 claim，校验时与会话记录比对。
+        /// 改密码 / 封号 / 一键下线时 <c>TokenVersion++</c>，<b>所有旧 token 立即失效</b>，
+        /// 作为不依赖会话表状态的硬失效兜底（会话表被误清也不会让旧 token 复活）。
+        /// </summary>
+        [Column(Name = "TokenVersion", IsNullable = false, InsertValueSql = "0")]
+        public int TokenVersion { get; set; }
     }
 }
 

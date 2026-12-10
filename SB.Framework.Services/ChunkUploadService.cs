@@ -28,7 +28,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 初始化上传：秒传检测 / 断点续传 / 新建会话
         /// </summary>
-        public virtual Result Init(string fileName, long fileSize, string fileMd5)
+        public virtual object Init(string fileName, long fileSize, string fileMd5)
         {
             if (string.IsNullOrWhiteSpace(fileName))
                 throw ApiException.BusinessRule("文件名不能为空");
@@ -132,7 +132,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 上传单个分片
         /// </summary>
-        public virtual Result Upload(string uploadId, int chunkIndex, IFormFile chunk)
+        public virtual void Upload(string uploadId, int chunkIndex, IFormFile chunk)
         {
             if (string.IsNullOrWhiteSpace(uploadId))
                 throw ApiException.BusinessRule("uploadId 不能为空");
@@ -158,7 +158,7 @@ namespace SB.Framework.Services
                 .Where(x => x.UploadId == uploadId && x.ChunkIndex == chunkIndex)
                 .Any();
             if (exists)
-                return Void;
+                return;
 
             // 保存分片文件
             var config = AppGlobal.AppSettings.UploadConfig;
@@ -179,14 +179,12 @@ namespace SB.Framework.Services
                 ChunkIndex = chunkIndex,
                 ChunkSize = (int)chunk.Length
             }).ExecuteAffrows();
-
-            return Void;
         }
 
         /// <summary>
         /// 合并所有分片
         /// </summary>
-        public virtual Result Merge(string uploadId)
+        public virtual object Merge(string uploadId)
         {
             if (string.IsNullOrWhiteSpace(uploadId))
                 throw ApiException.BusinessRule("uploadId 不能为空");
@@ -279,7 +277,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 查询上传进度
         /// </summary>
-        public virtual Result Progress(string uploadId)
+        public virtual object Progress(string uploadId)
         {
             if (string.IsNullOrWhiteSpace(uploadId))
                 throw ApiException.BusinessRule("uploadId 不能为空");
@@ -295,7 +293,15 @@ namespace SB.Framework.Services
                 .Where(x => x.UploadId == uploadId)
                 .ToList(x => x.ChunkIndex);
 
-            return Void;
+            return new
+            {
+                uploadId,
+                fileName = upload.FileName,
+                fileSize = upload.FileSize,
+                totalChunks = upload.TotalChunks,
+                uploadedChunks,
+                status = upload.Status.ToString().ToLower()
+            };
         }
     }
 }

@@ -40,18 +40,22 @@ namespace SB.Framework.WebApi.Middleware
                 return;
             }
 
-            // API 请求返回 503 JSON
+            // API 请求返回 503 ProblemDetails（code = SETUP_REQUIRED，附带安装向导地址）
             if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) ||
                 path.StartsWith("/admin/", StringComparison.OrdinalIgnoreCase) ||
                 context.Request.Headers.Accept.ToString().Contains("application/json"))
             {
                 context.Response.StatusCode = 503;
-                context.Response.ContentType = "application/json";
+                context.Response.ContentType = "application/problem+json; charset=utf-8";
                 await context.Response.WriteAsync(JsonSerializer.Serialize(new
                 {
-                    code = -1,
-                    type = "setup_required",
-                    message = "系统尚未安装，请先完成安装向导",
+                    type = "https://httpstatuses.io/503",
+                    title = "系统未安装",
+                    status = 503,
+                    detail = "系统尚未安装，请先完成安装向导",
+                    code = SB.Framework.Models.ApiCodes.SetupRequired,
+                    traceId = context.TraceIdentifier,
+                    instance = path,
                     redirectUrl = "/setup/index.html"
                 }));
                 return;

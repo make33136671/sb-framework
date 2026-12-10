@@ -15,25 +15,32 @@ namespace SB.Framework.WebApi.Controllers
             _service = service;
         }
 
+        /// <summary>仪表盘总览</summary>
         [HttpGet]
-        public Result Overview() => _service.GetOverview();
+        public object Overview() => _service.GetOverview();
 
+        /// <summary>会员增长趋势</summary>
         [HttpGet]
-        public Result MemberTrend(int days = 30) => _service.GetMemberTrend(days);
+        public object MemberTrend(int days = 30) => _service.GetMemberTrend(days);
 
+        /// <summary>会员状态分布</summary>
         [HttpGet]
-        public Result MemberDistribution() => _service.GetMemberDistribution();
+        public object MemberDistribution() => _service.GetMemberDistribution();
 
+        /// <summary>最近登录记录</summary>
         [HttpGet]
-        public Result RecentLogins(int limit = 10) => _service.GetRecentLogins(limit);
+        public List<object> RecentLogins(int limit = 10) => _service.GetRecentLogins(limit);
 
+        /// <summary>最近注册会员</summary>
         [HttpGet]
-        public Result RecentMembers(int limit = 10) => _service.GetRecentMembers(limit);
+        public List<object> RecentMembers(int limit = 10) => _service.GetRecentMembers(limit);
 
+        /// <summary>待审核实名</summary>
         [HttpGet]
-        public Result PendingRealNames(int limit = 10) => _service.GetPendingRealNames(limit);
+        public List<object> PendingRealNames(int limit = 10) => _service.GetPendingRealNames(limit);
 
+        /// <summary>登录趋势</summary>
         [HttpGet]
-        public Result LoginTrend(int days = 7) => _service.GetLoginTrend(days);
+        public object LoginTrend(int days = 7) => _service.GetLoginTrend(days);
     }
 }

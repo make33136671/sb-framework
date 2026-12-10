@@ -1,5 +1,7 @@
+using FreeSql;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using SB.Framework.Core.FreeSql;
 using SB.Framework.Models;
 
 namespace SB.Framework.WebApi.Controllers
@@ -14,8 +16,11 @@ namespace SB.Framework.WebApi.Controllers
             _fsql = fsql;
         }
 
+        /// <summary>
+        /// 登录日志分页查询
+        /// </summary>
         [HttpGet]
-        public Result List(int? userType = null, string? username = null, int? status = null,
+        public PagedResult<LoginLog> List(int? userType = null, string? username = null, int? status = null,
             DateTime? startDate = null, DateTime? endDate = null,
             int page = 1, int pageSize = 20)
         {
@@ -30,7 +35,7 @@ namespace SB.Framework.WebApi.Controllers
             query = query.OrderByDescending(l => l.CreateTime);
 
             var logs = query.Count(out long dataCount).Page(page, pageSize).ToList();
-            return PagedResult<object>.From(logs, dataCount);
+            return PagedResult<LoginLog>.From(logs, dataCount, page, pageSize);
         }
     }
 }

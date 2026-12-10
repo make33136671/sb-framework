@@ -64,21 +64,33 @@ namespace SB.Framework.Services
             _providerFactory = providerFactory;
         }
 
-        public async Task<Result> SendEmailAsync(string to, string subject, string body, bool isHtml = true)
+        /// <summary>
+        /// 发送邮件。成功返回（void），失败抛 <see cref="ApiException"/>；无论成败都落一条发送日志。
+        /// </summary>
+        public async Task SendEmailAsync(string to, string subject, string body, bool isHtml = true)
         {
             var provider = _providerFactory.GetCurrentProvider();
-            var result = await provider.SendEmailAsync(to, subject, body, isHtml);
-
             var providerType = _providerFactory.GetCurrentProviderType();
-            await LogEmailAsync(0, to, subject, body,
-                result.Code == 0 ? EmailStatus.Sent : EmailStatus.Failed,
-                result.Code == 0 ? null : result.Message,
-                providerType.ToString());
 
-            return result;
+            try
+            {
+                await provider.SendEmailAsync(to, subject, body, isHtml);
+            }
+            catch (Exception ex)
+            {
+                await LogEmailAsync(0, to, subject, body, EmailStatus.Failed,
+                    ex.Message, providerType.ToString());
+                throw;
+            }
+
+            await LogEmailAsync(0, to, subject, body, EmailStatus.Sent,
+                null, providerType.ToString());
         }
 
-        public async Task<Result> SendTemplateEmailAsync(string to, string templateCode, Dictionary<string, string> parameters)
+        /// <summary>
+        /// 按模板发送邮件。成功返回（void），模板不存在或发送失败抛 <see cref="ApiException"/>。
+        /// </summary>
+        public async Task SendTemplateEmailAsync(string to, string templateCode, Dictionary<string, string> parameters)
         {
             var template = await _fsql.Select<EmailTemplate>()
                 .Where(t => t.Code == templateCode && t.IsActive)
@@ -90,7 +102,7 @@ namespace SB.Framework.Services
             var subject = RenderTemplate(template.Subject, parameters);
             var body = RenderTemplate(template.Body, parameters);
 
-            return await SendEmailAsync(to, subject, body, true);
+            await SendEmailAsync(to, subject, body, true);
         }
 
         private string RenderTemplate(string template, Dictionary<string, string> parameters)

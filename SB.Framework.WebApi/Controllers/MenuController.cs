@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using SB.Framework.Services;
 using SB.Framework.Models;
@@ -44,13 +44,13 @@ public class MenuController : Controller
     /// 更新菜单属性
     /// </summary>
     [HttpPost]
-    public Result UpdateMenu([FromForm] int id, [FromForm] string field, [FromForm] string value) => _menuService.UpdateMenu(id, field, value);
+    public Menu UpdateMenu([FromBody] UpdateMenuRequest request) => _menuService.UpdateMenu(request.Id, request.Field, request.Value);
 
     /// <summary>
     /// 权限菜单列表
     /// </summary>
     [HttpGet]
-    public Result TreeList(string name = "", string title = "", string field = "", string order = "", int page = 1, int pageSize = 10)
+    public PagedResult<object> TreeList(string name = "", string title = "", string field = "", string order = "", int page = 1, int pageSize = 10)
     {
         return _menuService.GetTreeList(name, title, field, order, page, pageSize);
     }
@@ -59,7 +59,7 @@ public class MenuController : Controller
     /// 权限菜单列表
     /// </summary>
     [HttpGet]
-    public Result List(string name = "", string title = "", string field = "", string order = "", int page = 1, int pageSize = 10)
+    public PagedResult<object> List(string name = "", string title = "", string field = "", string order = "", int page = 1, int pageSize = 10)
     {
         return _menuService.GetList(name, title, field, order, page, pageSize);
     }
@@ -68,45 +68,60 @@ public class MenuController : Controller
     /// 查询权限菜单
     /// </summary>
     [HttpGet]
-    public Result QueryMenu(string key) => _menuService.QueryMenu(key);
+    public PagedResult<object> QueryMenu(string key) => _menuService.QueryMenu(key);
 
     /// <summary>
     /// 添加权限菜单
     /// </summary>
     [HttpPost]
-    public Result Add([FromForm] Menu menu)
+    public Menu Add([FromBody] Menu menu)
     {
         return _menuService.Create(menu);
     }
 
     /// <summary>
-    /// 更新权限菜单
+    /// 更新权限菜单，返回更新后的菜单
     /// </summary>
     [HttpPost]
-    public Result Edit([FromForm] Menu menu)
+    public Menu Edit([FromBody] Menu menu)
     {
         return _menuService.Edit(menu);
     }
 
     /// <summary>
-    /// 删除权限菜单
+    /// 删除权限菜单（纯命令，无响应体）
     /// </summary>
     [HttpPost]
-    public Result Del([FromForm] int id)
+    public void Del([FromQuery] int id)
     {
-        return _menuService.Del(id);
+        _menuService.Del(id);
     }
 
     /// <summary>
     /// 权限菜单详细信息
     /// </summary>
     [HttpGet]
-    public Result Detail(int id)
+    public Menu Detail(int id)
     {
         return _menuService.Detail(id);
     }
     #endregion
 
+
+    #region 请求 DTO
+
+    /// <summary>更新菜单属性请求体</summary>
+    public sealed record UpdateMenuRequest
+    {
+        /// <summary>菜单 Id</summary>
+        public int Id { get; set; } = default;
+        /// <summary>要更新的字段名</summary>
+        public string Field { get; set; } = "";
+        /// <summary>字段新值</summary>
+        public string Value { get; set; } = "";
+    }
+
+    #endregion
 
 }
 

@@ -1,4 +1,4 @@
-﻿using System.Net.Http.Headers;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -21,7 +21,7 @@ namespace SB.Framework.Services
             _fsql = fsql;
         }
 
-        public async Task<Result> SendEmailAsync(string to, string subject, string body, bool isHtml = true)
+        public async Task SendEmailAsync(string to, string subject, string body, bool isHtml = true)
         {
             try
             {
@@ -51,7 +51,6 @@ namespace SB.Framework.Services
                 if (response.IsSuccessStatusCode)
                 {
                     _logger.LogInformation("Resend 邮件已发送至 {To}", to);
-                    return Void;
                 }
                 else
                 {

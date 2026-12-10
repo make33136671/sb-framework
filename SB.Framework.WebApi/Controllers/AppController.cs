@@ -5,6 +5,7 @@ using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SB.Framework.Core;
+using SB.Framework.Core.Attribute;
 using SB.Framework.Core.Authentication;
 using SB.Framework.Core.Expand;
 using SB.Framework.Core.Util;
@@ -42,7 +43,7 @@ public class AppController : Controller
     /// 获取应用信息：版本、启动时间、运行时长等
     /// </summary>
     [HttpGet]
-    public Result Info()
+    public object Info()
     {
         var assembly = Assembly.GetEntryAssembly();
         var version = assembly?
@@ -88,20 +89,42 @@ public class AppController : Controller
             catch { }
         }
 
-        return Void;
+        return new
+        {
+            version,
+            environment = _env.EnvironmentName,
+            startTime = _startTime.ToString("yyyy-MM-dd HH:mm:ss"),
+            uptime = (AppTime.Now - _startTime).ToString(@"d\.hh\:mm\:ss"),
+            machineName = Environment.MachineName,
+            dotnetVersion = Environment.Version.ToString(),
+            buildTime,
+            timeZone = AppTime.Zone.Id,
+            serverTime = AppTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+            installPath = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar),
+            // 进程资源
+            processId = proc.Id,
+            threadCount = proc.Threads.Count,
+            workingSetMb,
+            privateMemoryMb,
+            gcTotalMb,
+            processorCount = Environment.ProcessorCount,
+            osVersion = Environment.OSVersion.VersionString,
+            // 当前 listen 地址
+            listeningUrls = urls,
+        };
     }
 
     /// <summary>
     /// 重启应用，systemd 自动拉起新进程
     /// </summary>
     [HttpPost]
-    public Result Restart()
+    public object Restart()
     {
         var username = HttpContext.User.Username();
         _logger.LogWarning("Application restart triggered by {Username}", username);
 
         AppShutdownHelper.GracefulStop(_appLifetime);
-        return Void;
+        return new { message = "程序即将重启" };
     }
 
     /// <summary>
@@ -110,8 +133,9 @@ public class AppController : Controller
     /// </summary>
     [Obsolete("请改用 Upload(target=\"api\") + Deploy(uploadId) 两步流程")]
     [HttpPost]
+    [AllowMultipart("zip 程序包上传：二进制只能走 multipart/form-data")]
     [RequestSizeLimit(200 * 1024 * 1024)]
-    public async Task<Result> UploadApi(IFormFile file, [FromForm] bool keepConfig = true)
+    public async Task<object> UploadApi(IFormFile file, [FromForm] bool keepConfig = true)
     {
         if (file == null || file.Length == 0)
             throw ApiException.BusinessRule("请选择文件");
@@ -304,27 +328,21 @@ public class AppController : Controller
     /// </summary>
     [Obsolete("请改用 Upload(target=\"api\") + Deploy(uploadId) 两步流程")]
     [HttpPost]
-    public async Task<Result> DeployApiByPath(
-        [FromForm] string filePath,
-        [FromForm] string fileName,
-        [FromForm] long fileSize,
-        [FromForm] bool clearCache = false,
-        [FromForm] bool keepConfig = true,
-        [FromForm] bool keepLock = true)
+    public async Task<object> DeployApiByPath([FromBody] DeployByPathRequest request)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (string.IsNullOrWhiteSpace(request.FilePath))
             throw ApiException.BusinessRule("文件路径不能为空");
 
-        var fullPath = ResolveUploadedFile(filePath);
+        var fullPath = ResolveUploadedFile(request.FilePath);
         if (!System.IO.File.Exists(fullPath))
             throw ApiException.BusinessRule("文件不存在");
 
         var username = HttpContext.User.Username() ?? "unknown";
-        var displayName = string.IsNullOrWhiteSpace(fileName) ? Path.GetFileName(fullPath) : fileName;
-        var actualSize = fileSize > 0 ? fileSize : new FileInfo(fullPath).Length;
+        var displayName = string.IsNullOrWhiteSpace(request.FileName) ? Path.GetFileName(fullPath) : request.FileName;
+        var actualSize = request.FileSize > 0 ? request.FileSize : new FileInfo(fullPath).Length;
 
         var job = await _deployJobService.CreateFromFile("api", "API程序", fullPath, displayName, actualSize, username);
-        return await DeployByJob(job, keepConfig: keepConfig, clearCache: clearCache, keepLock: keepLock);
+        return await DeployByJob(job, keepConfig: request.KeepConfig, clearCache: request.ClearCache, keepLock: request.KeepLock);
     }
 
     // ==================== 缓存管理 ====================
@@ -343,7 +361,7 @@ public class AppController : Controller
     /// 获取缓存信息：提供商、各类别状态
     /// </summary>
     [HttpGet]
-    public Result CacheInfo()
+    public object CacheInfo()
     {
         var stats = _cacheService.GetStats();
 
@@ -363,38 +381,44 @@ public class AppController : Controller
             uncategorized = Math.Max(0, ik - categorized);
         }
 
-        return Void;
+        return new
+        {
+            provider = _cacheService.ProviderName,
+            stats,
+            categories,
+            uncategorized,
+        };
     }
 
     /// <summary>
     /// 清空所有缓存
     /// </summary>
     [HttpPost]
-    public Result ClearAllCache()
+    public object ClearAllCache()
     {
         var username = HttpContext.User.Username();
         _cacheService.ClearAll();
         _logger.LogWarning("All cache cleared by {Username}", username);
-        return Void;
+        return new { message = "所有缓存已清空" };
     }
 
     /// <summary>
     /// 按类别前缀清除缓存
     /// </summary>
     [HttpPost]
-    public Result ClearCacheByPrefix([FromForm] string prefix)
+    public object ClearCacheByPrefix([FromBody] ClearCacheByPrefixRequest request)
     {
-        if (string.IsNullOrEmpty(prefix))
+        if (string.IsNullOrEmpty(request.Prefix))
             throw ApiException.BusinessRule("请指定缓存前缀");
 
-        var category = CacheCategories.FirstOrDefault(c => c.Prefix == prefix);
+        var category = CacheCategories.FirstOrDefault(c => c.Prefix == request.Prefix);
         var username = HttpContext.User.Username();
 
-        _cacheService.RemoveByPrefix(prefix);
-        _logger.LogWarning("Cache with prefix '{Prefix}' cleared by {Username}", prefix, username);
+        _cacheService.RemoveByPrefix(request.Prefix);
+        _logger.LogWarning("Cache with prefix '{Prefix}' cleared by {Username}", request.Prefix, username);
 
         var name = category.Name ?? prefix;
-        return Void;
+        return new { message = $"{name}缓存已清空" };
     }
 
     // ==================== 部署管理 ====================
@@ -454,7 +478,7 @@ public class AppController : Controller
     /// 前端用它在弹窗里展示「即将部署到 xx，路径 xx，文件含 xx」
     /// </summary>
     [HttpGet]
-    public Result PreviewDeploy(string target, string filePath, string? fileName = null)
+    public object PreviewDeploy(string target, string filePath, string? fileName = null)
     {
         if (string.IsNullOrWhiteSpace(target))
             throw ApiException.BusinessRule("请指定部署目标");
@@ -485,19 +509,31 @@ public class AppController : Controller
         var fi = new FileInfo(fullPath);
         var (valid, error, entries) = InspectZip(fullPath, target);
 
-        return Void;
+        return new
+        {
+            valid,
+            error,
+            target,
+            targetName,
+            targetPath,
+            requiredMarker = GetRequiredMarker(target),
+            // 优先用前端传过来的原始文件名，回退到合并后的哈希名（非空校验）
+            fileName = string.IsNullOrWhiteSpace(fileName) ? fi.Name : fileName,
+            fileSize = fi.Length,
+            entries,
+        };
     }
 
     /// <summary>
     /// 用户在确认弹窗点了取消：清掉合并完的 temp zip
     /// </summary>
     [HttpPost]
-    public Result CancelUpload([FromForm] string filePath)
+    public object CancelUpload([FromBody] FilePathRequest request)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (string.IsNullOrWhiteSpace(request.FilePath))
             throw ApiException.BusinessRule("文件路径不能为空");
 
-        var fullPath = ResolveUploadedFile(filePath);
+        var fullPath = ResolveUploadedFile(request.FilePath);
         try
         {
             if (System.IO.File.Exists(fullPath))
@@ -507,17 +543,16 @@ public class AppController : Controller
         {
             _logger.LogWarning(ex, "Failed to delete cancelled upload {Path}", fullPath);
         }
-        return Void;
+        return new { message = "已取消" };
     }
 
     /// <summary>
     /// 获取可部署的前端项目列表
     /// </summary>
     [HttpGet]
-    public Result DeployTargets()
+    public List<DeployProject> DeployTargets()
     {
-        var projects = AppGlobal.AppSettings?.DeployConfig?.Projects ?? new List<DeployProject>();
-        return Void;
+        return AppGlobal.AppSettings?.DeployConfig?.Projects ?? new List<DeployProject>();
     }
 
     /// <summary>
@@ -527,8 +562,9 @@ public class AppController : Controller
     [Obsolete("请改用 Upload(target=key) + Deploy(uploadId) 两步流程")]
     [HttpPost]
     [RequestSizeLimit(200 * 1024 * 1024)]
+    [AllowMultipart("前端项目 zip 上传：二进制只能走 multipart/form-data，项目 key 走 query")]
     [Scope("deploy")]
-    public async Task<Result> UploadProject([FromForm] string key, IFormFile file)
+    public async Task<object> UploadProject([FromQuery] string key, IFormFile file)
     {
         if (string.IsNullOrEmpty(key))
             throw ApiException.BusinessRule("请指定项目标识");
@@ -554,27 +590,27 @@ public class AppController : Controller
     /// </summary>
     [Obsolete("请改用 Upload(target=key) + Deploy(uploadId) 两步流程")]
     [HttpPost]
-    public async Task<Result> DeployProjectByPath([FromForm] string key, [FromForm] string filePath, [FromForm] string fileName, [FromForm] long fileSize)
+    public async Task<object> DeployProjectByPath([FromBody] DeployProjectByPathRequest request)
     {
-        if (string.IsNullOrWhiteSpace(key))
+        if (string.IsNullOrWhiteSpace(request.Key))
             throw ApiException.BusinessRule("请指定项目标识");
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (string.IsNullOrWhiteSpace(request.FilePath))
             throw ApiException.BusinessRule("文件路径不能为空");
 
-        var fullPath = ResolveUploadedFile(filePath);
+        var fullPath = ResolveUploadedFile(request.FilePath);
         if (!System.IO.File.Exists(fullPath))
             throw ApiException.BusinessRule("文件不存在");
 
         var project = AppGlobal.AppSettings?.DeployConfig?.Projects?
-            .FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(p => string.Equals(p.Key, request.Key, StringComparison.OrdinalIgnoreCase));
         if (project == null)
-            throw ApiException.BusinessRule($"未找到项目配置: {key}");
+            throw ApiException.BusinessRule($"未找到项目配置: {request.Key}");
 
         var username = HttpContext.User.Username() ?? "unknown";
-        var displayName = string.IsNullOrWhiteSpace(fileName) ? Path.GetFileName(fullPath) : fileName;
-        var actualSize = fileSize > 0 ? fileSize : new FileInfo(fullPath).Length;
+        var displayName = string.IsNullOrWhiteSpace(request.FileName) ? Path.GetFileName(fullPath) : request.FileName;
+        var actualSize = request.FileSize > 0 ? request.FileSize : new FileInfo(fullPath).Length;
 
-        var job = await _deployJobService.CreateFromFile(key, project.Name, fullPath, displayName, actualSize, username);
+        var job = await _deployJobService.CreateFromFile(request.Key, project.Name, fullPath, displayName, actualSize, username);
         return await DeployByJob(job);
     }
 
@@ -586,8 +622,9 @@ public class AppController : Controller
     /// target = "api" 时部署 API 二进制;其他值对应 DeployConfig.Projects 的 key(admin / h5)。
     /// </summary>
     [HttpPost]
+    [AllowMultipart("统一上传入口：zip 二进制只能走 multipart/form-data，target 走 query")]
     [RequestSizeLimit(200 * 1024 * 1024)]
-    public async Task<Result> Upload([FromForm] string target, IFormFile file)
+    public async Task<object> Upload([FromQuery] string target, IFormFile file)
     {
         if (string.IsNullOrEmpty(target))
             throw ApiException.BusinessRule("请指定 target(api 或项目 key)");
@@ -614,7 +651,16 @@ public class AppController : Controller
         using var stream = file.OpenReadStream();
         var job = await _deployJobService.CreateFromStream(target, targetName, stream, file.FileName, file.Length, username);
 
-        return Void;
+        return new
+        {
+            jobId = job.Id,
+            uploadId = job.Id,  // 向后兼容旧前端字段名
+            target = job.Target,
+            targetName = job.TargetName,
+            fileName = job.FileName,
+            fileSize = job.FileSize,
+            status = job.Status,
+        };
     }
 
     /// <summary>
@@ -623,22 +669,18 @@ public class AppController : Controller
     /// keepConfig / clearCache 仅对 api 部署有效。
     /// </summary>
     [HttpPost]
-    public async Task<Result> Deploy(
-        [FromForm] int uploadId,
-        [FromForm] bool keepConfig = true,
-        [FromForm] bool clearCache = false,
-        [FromForm] bool keepLock = true)
+    public async Task<object> Deploy([FromBody] DeployRequest request)
     {
-        var jobId = uploadId;  // 字段名向后兼容
+        var jobId = request.UploadId;  // 字段名向后兼容
         var job = await _deployJobService.Select.Where(r => r.Id == jobId).FirstAsync();
         if (job == null)
             throw ApiException.BusinessRule("部署作业不存在");
 
         var fullPath = _deployJobService.GetFullPath(job);
         if (!System.IO.File.Exists(fullPath))
-throw ApiException.BusinessRule("上传文件已不存在");
+            throw ApiException.BusinessRule("上传文件已不存在,请重新上传");
 
-        return await DeployByJob(job, keepConfig: keepConfig, clearCache: clearCache, keepLock: keepLock);
+        return await DeployByJob(job, keepConfig: request.KeepConfig, clearCache: request.ClearCache, keepLock: request.KeepLock);
     }
 
     /// <summary>
@@ -646,28 +688,28 @@ throw ApiException.BusinessRule("上传文件已不存在");
     /// 旧前端 status=Pending 自动映射到新 Uploaded;新值 Uploaded/Deploying/Deployed/Failed/RolledBack 也接受。
     /// </summary>
     [HttpGet]
-    public async Task<Result> UploadRecords(string? target = null, string? status = null, int page = 1, int pageSize = 20)
+    public async Task<object> UploadRecords(string? target = null, string? status = null, int page = 1, int pageSize = 20)
     {
         // 旧前端字段兼容:Pending → Uploaded
         if (string.Equals(status, "Pending", StringComparison.OrdinalIgnoreCase))
             status = DeployJobStatus.Uploaded;
         var data = await _deployJobService.GetJobs(target, status, page, pageSize);
-        return Void;
+        return data;
     }
 
     /// <summary>部署作业列表(新名,等同 UploadRecords)</summary>
     [HttpGet]
-    public async Task<Result> DeployJobs(string? target = null, string? status = null, int page = 1, int pageSize = 20)
+    public async Task<object> DeployJobs(string? target = null, string? status = null, int page = 1, int pageSize = 20)
     {
         var data = await _deployJobService.GetJobs(target, status, page, pageSize);
-        return Void;
+        return data;
     }
 
     /// <summary>
     /// 核心部署逻辑:根据 DeployJob 决定走 api 部署还是前端项目部署,流转 Uploaded/Deploying/Deployed/Failed 状态。
     /// 文件已在 deploy_archive,部署成功的旧 job(同 target)自动转 RolledBack 并被新 job 的 PreviousJobId 指向。
     /// </summary>
-    private async Task<Result> DeployByJob(
+    private async Task<object> DeployByJob(
         DeployJob job,
         bool keepConfig = true,
         bool clearCache = false,
@@ -677,7 +719,7 @@ throw ApiException.BusinessRule("上传文件已不存在");
         if (!System.IO.File.Exists(fullPath))
         {
             await _deployJobService.MarkFailed(job.Id, "上传文件已不存在");
-throw ApiException.BusinessRule("上传文件已不存在");
+            throw ApiException.BusinessRule("上传文件已不存在,请重新上传");
         }
 
         var (valid, error, _) = InspectZip(fullPath, job.Target);
@@ -707,7 +749,7 @@ throw ApiException.BusinessRule("上传文件已不存在");
                     {
                         await _deployJobService.MarkFailed(job.Id, $"预检未通过(已拦截,线上未改动): {smokeMsg}");
                         _logger.LogError("Deploy pre-flight smoke test FAILED (jobId={Id}): {Msg}", job.Id, smokeMsg);
-                        throw ApiException.BusinessRule($"预检未通过);
+                        throw ApiException.BusinessRule($"预检未通过,已拦截部署(线上保持原样): {smokeMsg}");
                     }
                     _logger.LogWarning("Deploy pre-flight smoke test PASSED (jobId={Id})", job.Id);
                 }
@@ -735,7 +777,7 @@ throw ApiException.BusinessRule("上传文件已不存在");
                 catch (Exception ex) { _logger.LogWarning(ex, "写 .deploying 标记失败(看门狗回滚不受影响,仅少一个信号)"); }
 
                 AppShutdownHelper.GracefulStop(_appLifetime);
-                return 即将重启" : "程序包已更新;
+                return new { message = clearCache ? "程序包已更新+缓存已清空,即将重启" : "程序包已更新,即将重启" };
             }
             else
             {
@@ -769,7 +811,7 @@ throw ApiException.BusinessRule("上传文件已不存在");
                 await _deployJobService.MarkDeployed(job.Id, job.Target);
                 _logger.LogWarning("Project '{ProjectName}' deployed (jobId={Id}) by {Username}", project.Name, job.Id, username);
 
-                return Void;
+                return new { message = $"项目 {project.Name} 已更新" };
             }
         }
         catch (Exception ex)
@@ -784,11 +826,11 @@ throw ApiException.BusinessRule("上传文件已不存在");
     /// 部署记录列表(向后兼容旧 endpoint 名):查 DeployJob filter Status=Deployed/RolledBack(已完成生命周期的部署历史)。
     /// </summary>
     [HttpGet]
-    public async Task<Result> DeployRecords(string? target, int page = 1, int pageSize = 20)
+    public async Task<object> DeployRecords(string? target, int page = 1, int pageSize = 20)
     {
         // 旧 DeployRecord 只记部署成功,新模型可同时查 Deployed + RolledBack 看历史
         var data = await _deployJobService.GetJobs(target, status: null, page, pageSize);
-        return Void;
+        return data;
     }
 
     /// <summary>
@@ -797,7 +839,7 @@ throw ApiException.BusinessRule("上传文件已不存在");
     /// 部署成功后:新 job → Deployed;当前活动的 Deployed job → RolledBack。
     /// </summary>
     [HttpPost]
-    public async Task<Result> Rollback([FromForm] int id)
+    public async Task<object> Rollback([FromQuery] int id)
     {
         var target = await _deployJobService.Select.Where(r => r.Id == id).FirstAsync();
         if (target == null)
@@ -805,7 +847,7 @@ throw ApiException.BusinessRule("上传文件已不存在");
 
         var fullPath = _deployJobService.GetFullPath(target);
         if (!System.IO.File.Exists(fullPath))
-throw ApiException.BusinessRule("归档文件不存在");
+            throw ApiException.BusinessRule("归档文件不存在,无法回滚");
 
         var username = HttpContext.User.Username() ?? "unknown";
         var rollbackJob = await _deployJobService.CreateRollbackJob(id, username);
@@ -813,4 +855,49 @@ throw ApiException.BusinessRule("归档文件不存在");
 
         return await DeployByJob(rollbackJob);
     }
+
+    #region 请求 DTO
+
+    /// <summary>按分片上传后的文件路径部署（API / 前端项目共用）。</summary>
+    public sealed record DeployByPathRequest
+    {
+        public string FilePath { get; set; } = "";
+        public string FileName { get; set; } = "";
+        public long FileSize { get; set; } = default;
+        public bool ClearCache { get; set; } = false;
+        public bool KeepConfig { get; set; } = true;
+        public bool KeepLock { get; set; } = true;
+    }
+
+    /// <summary>按分片上传后的文件路径部署前端项目。</summary>
+    public sealed record DeployProjectByPathRequest
+    {
+        public string Key { get; set; } = "";
+        public string FilePath { get; set; } = "";
+        public string FileName { get; set; } = "";
+        public long FileSize { get; set; } = default;
+    }
+
+    /// <summary>统一部署请求体（uploadId 为旧字段名，语义同 jobId）。</summary>
+    public sealed record DeployRequest
+    {
+        public int UploadId { get; set; } = default;
+        public bool KeepConfig { get; set; } = true;
+        public bool ClearCache { get; set; } = false;
+        public bool KeepLock { get; set; } = true;
+    }
+
+    /// <summary>按类别前缀清除缓存请求体。</summary>
+    public sealed record ClearCacheByPrefixRequest
+    {
+        public string Prefix { get; set; } = "";
+    }
+
+    /// <summary>已上传临时文件路径请求体。</summary>
+    public sealed record FilePathRequest
+    {
+        public string FilePath { get; set; } = "";
+    }
+
+    #endregion
 }

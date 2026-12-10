@@ -73,9 +73,10 @@ namespace SB.Framework.Core
         }
 
         /// <summary>
-        /// 分页助手 — 全量返回
+        /// 分页助手 — 全量返回（方法名刻意不叫 PagedResult：避免在子类里遮蔽同名的 PagedResult<T> 类型）
+        /// 注意：方法名不能与类型名 PagedResult<T> 相同，否则子类里 `PagedResult<X>.From()` 会解析到方法（CS0119）。
         /// </summary>
-        protected virtual PagedResult<T> PagedResult(ISelect<T> query, int page, int pageSize)
+        protected virtual PagedResult<T> ToPaged(ISelect<T> query, int page, int pageSize)
         {
             var data = query.Count(out long dataCount).Page(page, pageSize).ToList();
             return new PagedResult<T>(data, dataCount, page, pageSize);
@@ -84,7 +85,7 @@ namespace SB.Framework.Core
         /// <summary>
         /// 分页助手 — 带投影
         /// </summary>
-        protected virtual PagedResult<TDto> PagedResult<TDto>(ISelect<T> query, int page, int pageSize,
+        protected virtual PagedResult<TDto> ToPaged<TDto>(ISelect<T> query, int page, int pageSize,
             Expression<Func<T, TDto>> selector)
         {
             var data = query.Count(out long dataCount).Page(page, pageSize).ToList(selector);

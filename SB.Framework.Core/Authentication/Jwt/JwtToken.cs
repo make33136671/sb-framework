@@ -16,9 +16,36 @@ namespace SB.Framework.Core.Authentication.Jwt
         }
 
 
+
+        /// <summary>
+        /// 解析配置节：scheme 名与配置键名已解耦（如 scheme "JwtApp"、配置键可能是旧名 "JwtApi"）。
+        /// 找不到时回退旧名，找不到 Key 时抛明确异常。
+        /// </summary>
+        private IConfigurationSection ResolveConfig(string jwtConfigKey)
+        {
+            var section = _configuration.GetSection(jwtConfigKey);
+            if (!string.IsNullOrEmpty(section.GetSection("Key").Value))
+                return section;
+
+            // 过渡期兼容：JwtApp ↔ JwtApi 旧键名
+            var legacy = jwtConfigKey switch
+            {
+                "JwtApp" => "JwtApi",
+                "JwtApi" => "JwtApp",
+                _ => null,
+            };
+            if (legacy != null)
+            {
+                var fallback = _configuration.GetSection(legacy);
+                if (!string.IsNullOrEmpty(fallback.GetSection("Key").Value))
+                    return fallback;
+            }
+            return section;
+        }
+
         public string CreateToken(string jwtConfigKey, List<Claim> claims)
         {
-            IConfigurationSection jwtConfig = _configuration.GetSection(jwtConfigKey);
+            IConfigurationSection jwtConfig = ResolveConfig(jwtConfigKey);
 
             string key = jwtConfig.GetSection("Key").Value
                 ?? throw new InvalidOperationException($"JWT 配置缺少 {jwtConfigKey}:Key");
@@ -53,7 +80,7 @@ namespace SB.Framework.Core.Authentication.Jwt
 
         public ClaimsPrincipal DecryptToken(string jwtConfigKey, string token)
         {
-            IConfigurationSection jwtConfig = _configuration.GetSection(jwtConfigKey);
+            IConfigurationSection jwtConfig = ResolveConfig(jwtConfigKey);
 
             string key = jwtConfig.GetSection("Key").Value
                 ?? throw new InvalidOperationException($"JWT 配置缺少 {jwtConfigKey}:Key");

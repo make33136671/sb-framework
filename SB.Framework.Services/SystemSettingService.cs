@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using SB.Framework.Core.Attribute;
 using SB.Framework.Models;
 using SB.Framework.Core;
+using PagedType = SB.Framework.Models.PagedResult<object>; // 基类有同名方法 PagedResult(...)，避免 CS0119 歧义
 
 namespace SB.Framework.Services
 {
@@ -136,7 +137,7 @@ namespace SB.Framework.Services
         /// <param name="page">页码</param>
         /// <param name="pageSize">单页系统设置数量</param>
         /// <returns>系统设置分页对象</returns>
-        public virtual Result GetCategoryWithSettingList(int? categoryId = null, string field = "", string order = "", int page = 1, int pageSize = 999)
+        public virtual PagedType GetCategoryWithSettingList(int? categoryId = null, string field = "", string order = "", int page = 1, int pageSize = 999)
         {
             var query = _fsql.Select<SystemSettingCategory>().IncludeMany(c => c.SystemSettingList);
 
@@ -178,13 +179,13 @@ namespace SB.Framework.Services
             }
             ).ToList();
 
-            return PagedResult<object>.From(data, dataCount);
+            return PagedType.From(data, dataCount);
         }
 
         /// <summary>
         /// 获取系统设置列表
         /// </summary>
-        public virtual Result GetList(string key = "", string name = "", string field = "", string order = "", int page = 1, int pageSize = 999)
+        public virtual PagedType GetList(string key = "", string name = "", string field = "", string order = "", int page = 1, int pageSize = 999)
         {
             var query = Select.Include(c => c.Category);
 
@@ -196,25 +197,25 @@ namespace SB.Framework.Services
 
             query = ApplySorting(query, field, order);
             var data = query.Count(out long dataCount).Page(page, pageSize).ToList();
-            return PagedResult<object>.From(data, dataCount);
+            return PagedType.From(data, dataCount);
         }
 
         /// <summary>
         /// 获取系统设置列表
         /// </summary>
         /// <param name="key">搜索关键字</param>
-        public virtual Result QuerySystemSetting(string key = "")
+        public virtual PagedType QuerySystemSetting(string key = "")
         {
             var query = Select;
             var data = query.OrderBy(c => c.Id).Count(out long dataCount).ToList();
 
-            return PagedResult<object>.From(data, dataCount);
+            return PagedType.From(data, dataCount);
         }
 
         /// <summary>
         /// 创建新系统设置
         /// </summary>
-        public virtual Result Create(SystemSetting systemSetting)
+        public virtual SystemSetting Create(SystemSetting systemSetting)
         {
             systemSetting = this.Insert(systemSetting);
 
@@ -224,7 +225,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 更新系统设置
         /// </summary>
-        public virtual Result Edit(SystemSetting systemSetting)
+        public virtual SystemSetting Edit(SystemSetting systemSetting)
         {
             this.Update(systemSetting);
 
@@ -239,7 +240,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 删除系统设置 — override 基类，需要检查 CantDelete
         /// </summary>
-        public override Result Del(int id)
+        public override void Del(int id)
         {
             SystemSetting? systemSetting = this.Select.Where(c => c.Id == id).First();
 
@@ -260,18 +261,16 @@ namespace SB.Framework.Services
             }
 
             InvalidateCache(systemSetting.Key);
-
-            return Void;
         }
 
         /// <summary>
         /// 保存多个数据
         /// </summary>
-        public virtual Result SaveList(List<SystemSetting>? systemSettingList)
+        public virtual List<SystemSetting> SaveList(List<SystemSetting>? systemSettingList)
         {
             if (systemSettingList == null || systemSettingList.Count <= 0)
             {
-                    throw ApiException.BusinessRule("传入输入为空");
+                throw ApiException.BusinessRule("传入输入为空,保存失败!");
             }
 
             // 优化: 批量获取所有需要的记录 (1次查询代替N次查询)

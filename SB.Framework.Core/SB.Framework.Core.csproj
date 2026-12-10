@@ -32,6 +32,8 @@
     <PackageReference Include="Microsoft.Extensions.DependencyModel" Version="9.0.3" />
     <!-- Feature 启动日志 + 装配上下文 Logger -->
     <PackageReference Include="Serilog" Version="4.3.0" />
+    <!-- 会话校验 / 签发钩子的接口声明需要 HttpContext / ClaimsPrincipal；只引用最小 Abstractions -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.AspNetCore.Http.Abstractions" Version="2.3.0" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="9.0.1" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="8.0.0" />

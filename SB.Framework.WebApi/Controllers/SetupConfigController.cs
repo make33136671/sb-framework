@@ -25,7 +25,7 @@ public class SetupConfigController : Controller
 
     /// <summary>导出系统安装配置（JSON，与安装向导导入格式 setup-config.json 兼容）。</summary>
     [HttpGet]
-    public Result Export()
+    public object Export()
     {
         return _setupService.ExportInstalledConfig();
     }

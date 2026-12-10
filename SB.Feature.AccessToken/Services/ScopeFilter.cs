@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using SB.Framework.Core.Authentication;
+using SB.Framework.Models;
 
 namespace SB.Feature.AccessToken.Services
 {
@@ -67,12 +68,11 @@ namespace SB.Feature.AccessToken.Services
             await next();
         }
 
+        /// <summary>
+        /// 拒绝访问 —— 失败一律 <c>throw ApiException</c>,由全局异常中间件统一映射成 RFC 7807 ProblemDetails
+        /// (<c>status=403</c>),本过滤器不再手写响应体。
+        /// </summary>
         private static void Deny(ActionExecutingContext context, string message)
-        {
-            context.Result = new ObjectResult(new { code = -1, message })
-            {
-                StatusCode = StatusCodes.Status403Forbidden
-            };
-        }
+            => throw ApiException.Forbidden(message);
     }
 }

@@ -33,7 +33,7 @@ namespace SB.Framework.Services
             _configuration = configuration;
         }
 
-        public async Task<Result> SendVerificationCodeAsync(string email, VerificationCodeType type)
+        public async Task SendVerificationCodeAsync(string email, VerificationCodeType type)
         {
             if (!IsValidEmail(email))
                 throw ApiException.BusinessRule("邮箱格式不正确");
@@ -99,23 +99,11 @@ namespace SB.Framework.Services
                         </div>";
                 }
 
-                var result = await _emailService.SendEmailAsync(email, subject, body, true);
+                // 发送失败会抛 ApiException —— 由外层 catch 统一清理并转中文文案
+                await _emailService.SendEmailAsync(email, subject, body, true);
 
-                if (result.Code == 0)
-                {
-                    _rateLimitService.RecordSend(email);
-                    _logger.LogInformation("验证码已发送至 {Email}，类型: {Type}", email, type);
-                }
-                else
-                {
-                    await _fsql.Delete<EmailVerificationCode>()
-                        .Where(v => v.Id == verificationCode.Id)
-                        .ExecuteAffrowsAsync();
-                }
-
-                if (result.Code != 0)
-                    throw ApiException.BusinessRule($"验证码发送失败: {result.Message}");
-                return Void;
+                _rateLimitService.RecordSend(email);
+                _logger.LogInformation("验证码已发送至 {Email}，类型: {Type}", email, type);
             }
             catch (Exception ex)
             {
@@ -124,7 +112,7 @@ namespace SB.Framework.Services
             }
         }
 
-        public async Task<Result> VerifyCodeAsync(string email, string code, VerificationCodeType type)
+        public async Task VerifyCodeAsync(string email, string code, VerificationCodeType type)
         {
             try
             {
@@ -156,7 +144,6 @@ namespace SB.Framework.Services
                     .ExecuteAffrowsAsync();
 
                 _logger.LogInformation("邮箱 {Email} 验证码验证成功", email);
-                return Void;
             }
             catch (Exception ex)
             {

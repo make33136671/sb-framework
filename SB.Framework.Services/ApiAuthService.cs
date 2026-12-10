@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using SB.Framework.Core.Attribute;
+using SB.Framework.Core.Authentication;
 using SB.Framework.Core.Authentication.Jwt;
 using SB.Framework.Core.Expand;
 using SB.Framework.Core.Util;
@@ -19,16 +20,20 @@ namespace SB.Framework.Services
         IHttpContextAccessor _httpContextAccessor;
         IMemoryCache _cache;
         JwtToken _jwtToken;
+        IAppTokenIssuer _appTokenIssuer;
+        AppLoginService _appLogin;
 
         public ApiAuthService(IFreeSql fsql, ILogger<ApiAuthService> logger,
             IHttpContextAccessor httpContextAccessor, IMemoryCache cache,
-            JwtToken jwtToken) : base(fsql)
+            JwtToken jwtToken, IAppTokenIssuer appTokenIssuer, AppLoginService appLogin) : base(fsql)
         {
             _fsql = fsql;
             _logger = logger;
             _httpContextAccessor = httpContextAccessor;
             _cache = cache;
             _jwtToken = jwtToken;
+            _appTokenIssuer = appTokenIssuer;
+            _appLogin = appLogin;
         }
 
         private int GetCurrentUserId()
@@ -49,7 +54,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// H5用户登录
         /// </summary>
-        public virtual Result Login(string username, string password)
+        public virtual async Task<object> Login(string username, string password)
         {
             if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
                 throw ApiException.BusinessRule("请输入用户名和密码");
@@ -83,14 +88,13 @@ namespace SB.Framework.Services
             user.LastOnlineTime = AppTime.Now;
             UpdateDiy.UpdateColumns(c => c.LastOnlineTime).SetSource(user).ExecuteAffrows();
 
+            // Id / Username / jti / TokenVersion 由 IAppTokenIssuer 自动添加，这里只补业务 claim
             var claimList = new List<Claim>()
             {
-                new Claim("Id", user.Id.ToString()),
-                new Claim("Username", user.Username),
                 new Claim("UserType", "Member"),
             };
 
-            string accessToken = _jwtToken.CreateToken("JwtApi", claimList);
+            var (accessToken, _) = await _appTokenIssuer.IssueAsync(user, claimList);
             _cache.Set(user.Id.ToString(), accessToken);
 
             // 写入登录日志
@@ -121,7 +125,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// H5用户注册
         /// </summary>
-        public virtual Result Register(string username, string password, string name, string? inviteCode = null)
+        public virtual async Task<object> Register(string username, string password, string name, string? inviteCode = null)
         {
             if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
                 throw ApiException.BusinessRule("请输入用户名和密码");
@@ -159,14 +163,13 @@ namespace SB.Framework.Services
 
             user = this.Insert(user);
 
+            // Id / Username / jti / TokenVersion 由 IAppTokenIssuer 自动添加，这里只补业务 claim
             var claimList = new List<Claim>()
             {
-                new Claim("Id", user.Id.ToString()),
-                new Claim("Username", user.Username),
                 new Claim("UserType", "Member"),
             };
 
-            string accessToken = _jwtToken.CreateToken("JwtApi", claimList);
+            var (accessToken, _) = await _appTokenIssuer.IssueAsync(user, claimList);
             _cache.Set(user.Id.ToString(), accessToken);
 
             var ctx = _httpContextAccessor.HttpContext;
@@ -186,7 +189,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 忘记密码
         /// </summary>
-        public virtual Result ForgotPassword(string username)
+        public virtual void ForgotPassword(string username)
         {
             if (string.IsNullOrEmpty(username))
                 throw ApiException.BusinessRule("请输入注册邮箱");
@@ -196,23 +199,25 @@ namespace SB.Framework.Services
                 throw ApiException.BusinessRule("该用户不存在");
 
             // TODO: 发送重置密码邮件
-            return Void;
         }
 
         /// <summary>
         /// 用户退出登录
         /// </summary>
-        public virtual Result Logout()
+        public virtual async Task Logout()
         {
             int userId = GetCurrentUserId();
             _cache.Remove(userId.ToString());
-            return Void;
+
+            // 吊销会话表里的当前会话（jti 失效 → 该 token 立刻不可用）
+            if (userId > 0)
+                await _appLogin.LogoutAsync(userId);
         }
 
         /// <summary>
         /// 获取当前用户信息
         /// </summary>
-        public virtual Result GetInfo()
+        public virtual object GetInfo()
         {
             int userId = GetCurrentUserId();
             var user = Select.Where(c => c.Id == userId).First();
@@ -233,10 +238,23 @@ namespace SB.Framework.Services
             var directInviteCount = Select.Where(c => c.ParentId == userId).Count();
 
             var ctx = _httpContextAccessor.HttpContext;
-            return Void;
+            return new
+            {
+                user.Id,
+                user.Username,
+                user.Name,
+                Avatar = user.Avatar.ToAbsoluteUrl(ctx!),
+                user.CreditScore,
+                user.RealNameStatus,
+                user.InvitationCode,
+                HasPaymentPassword = !string.IsNullOrEmpty(user.PaymentPassword),
+                user.ParentId,
+                InviterName = inviterName,
+                DirectInviteCount = directInviteCount,
+            };
         }
 
-        public virtual Result UpdateNickname(string name)
+        public virtual void UpdateNickname(string name)
         {
             int userId = GetCurrentUserId();
             var user = Select.Where(c => c.Id == userId).First();
@@ -244,10 +262,9 @@ namespace SB.Framework.Services
 
             user.Name = name;
             UpdateDiy.UpdateColumns(c => c.Name).SetSource(user).ExecuteAffrows();
-            return Void;
         }
 
-        public virtual Result UpdateAvatar(string avatar)
+        public virtual void UpdateAvatar(string avatar)
         {
             int userId = GetCurrentUserId();
             var user = Select.Where(c => c.Id == userId).First();
@@ -255,10 +272,9 @@ namespace SB.Framework.Services
 
             user.Avatar = avatar.ToRelativePath();
             UpdateDiy.UpdateColumns(c => c.Avatar).SetSource(user).ExecuteAffrows();
-            return Void;
         }
 
-        public virtual Result ChangeLoginPassword(string oldPassword, string newPassword)
+        public virtual async Task ChangeLoginPassword(string oldPassword, string newPassword)
         {
             int userId = GetCurrentUserId();
             var user = Select.Where(c => c.Id == userId).First();
@@ -269,10 +285,12 @@ namespace SB.Framework.Services
 
             user.Password = PasswordUtil.EncryptPassword(newPassword);
             UpdateDiy.UpdateColumns(c => c.Password).SetSource(user).ExecuteAffrows();
-            return Void;
+
+            // 改密属于安全变更：吊销所有旧会话，强制重新登录
+            await _appLogin.ForceOfflineAsync(userId);
         }
 
-        public virtual Result ChangePaymentPassword(string oldPassword, string newPassword)
+        public virtual void ChangePaymentPassword(string oldPassword, string newPassword)
         {
             int userId = GetCurrentUserId();
             var user = Select.Where(c => c.Id == userId).First();
@@ -283,13 +301,12 @@ namespace SB.Framework.Services
 
             user.PaymentPassword = PasswordUtil.EncryptPassword(newPassword);
             UpdateDiy.UpdateColumns(c => c.PaymentPassword).SetSource(user).ExecuteAffrows();
-            return Void;
         }
 
         /// <summary>
         /// 提交实名认证
         /// </summary>
-        public virtual Result SubmitRealName(string realName, string idNumber, string idFrontImage, string idBackImage)
+        public virtual void SubmitRealName(string realName, string idNumber, string idFrontImage, string idBackImage)
         {
             int userId = GetCurrentUserId();
             var user = Select.Where(c => c.Id == userId).First();
@@ -318,14 +335,12 @@ namespace SB.Framework.Services
 
             user.RealNameStatus = RealNameStatus.Reviewing;
             UpdateDiy.UpdateColumns(c => c.RealNameStatus).SetSource(user).ExecuteAffrows();
-
-            return Void;
         }
 
         /// <summary>
         /// 获取实名认证信息
         /// </summary>
-        public virtual Result GetRealNameInfo()
+        public virtual object GetRealNameInfo()
         {
             int userId = GetCurrentUserId();
             var user = Select.Where(c => c.Id == userId).First();
@@ -337,10 +352,20 @@ namespace SB.Framework.Services
                 .First();
 
             if (record == null)
-                return Void;
+                return new { Status = (int)RealNameStatus.Unverified };
 
             var ctx = _httpContextAccessor.HttpContext;
-            return Void;
+            return new
+            {
+                Status = (int)record.Status,
+                record.RealName,
+                record.IdNumber,
+                IdFrontImage = record.IdFrontImage.ToAbsoluteUrl(ctx),
+                IdBackImage = record.IdBackImage.ToAbsoluteUrl(ctx),
+                record.RejectReason,
+                record.SubmitTime,
+                record.ReviewTime,
+            };
         }
     }
 }

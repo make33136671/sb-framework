@@ -6,6 +6,7 @@ using SB.Framework.Models;
 using SB.Framework.Core;
 using SB.Framework.Core.FreeSql;
 using System;
+using PagedType = SB.Framework.Models.PagedResult<object>; // 基类有同名方法 PagedResult(...)，避免 CS0119 歧义
 
 namespace SB.Framework.Services
 {
@@ -20,7 +21,7 @@ namespace SB.Framework.Services
             _httpContextAccessor = httpContextAccessor;
         }
 
-        public virtual Result GetList(string name = "", string roleKey = "", string field = "", string order = "", int page = 1, int pageSize = 999)
+        public virtual PagedType GetList(string name = "", string roleKey = "", string field = "", string order = "", int page = 1, int pageSize = 999)
         {
             // 构建基础查询
             var query = Select;
@@ -36,7 +37,7 @@ namespace SB.Framework.Services
             // 优化: 使用 JOIN 替代循环查询，避免 N+1 问题
             if (!roles.Any())
             {
-                return PagedResult<object>.From(new List<object>(), dataCount);
+                return PagedType.From(new List<object>(), dataCount);
             }
 
             var roleIds = roles.Select(r => r.Id).ToList();
@@ -86,17 +87,17 @@ namespace SB.Framework.Services
                 };
             }).ToList();
 
-            return PagedResult<object>.From(data, dataCount);
+            return PagedType.From(data, dataCount);
         }
 
-        public virtual Result QueryAdminRole(string key = "")
+        public virtual PagedType QueryAdminRole(string key = "")
         {
             var query = Select;
             var data = query.OrderBy(c => c.Id).Count(out long dataCount).ToList();
-            return PagedResult<object>.From(data, dataCount);
+            return PagedType.From(data, dataCount);
         }
 
-        public virtual Result Create(AdminRole role)
+        public virtual AdminRole Create(AdminRole role)
         {
             try
             {
@@ -121,7 +122,7 @@ namespace SB.Framework.Services
             }
         }
 
-        public virtual Result Edit(AdminRole adminRole)
+        public virtual AdminRole Edit(AdminRole adminRole)
         {
             int count = this.UpdateDiy.UpdateColumns(c => new
             {
@@ -140,7 +141,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 删除管理员角色 — override 基类，需要事务 + 业务规则
         /// </summary>
-        public override Result Del(int id)
+        public override void Del(int id)
         {
             if (id == 1)
             {
@@ -149,12 +150,12 @@ namespace SB.Framework.Services
 
             try
             {
-                var result = this.ExecuteInTransaction(uow =>
+                this.ExecuteInTransaction(uow =>
                 {
                     AdminRole role = this.Select.Where(c => c.Id == id).ForUpdate().First();
 
                     if (role == null)
-                    throw ApiException.BusinessRule("管理员角色不存在");
+                        throw ApiException.BusinessRule("管理员角色不存在");
 
                     role.IsDeleted = true;
                     int count = this.UpdateDiy.UpdateColumns(c => new { c.IsDeleted })
@@ -162,11 +163,7 @@ namespace SB.Framework.Services
 
                     if (count <= 0)
                         throw new Exception("角色伪删除失败!");
-
-                    return Void;
                 }, _logger);
-
-                return result;
             }
             catch (Exception ex)
             {
@@ -175,16 +172,16 @@ namespace SB.Framework.Services
             }
         }
 
-        public virtual Result ChangeShow(int id)
+        public virtual AdminRole ChangeShow(int id)
         {
             AdminRole adminRole = this.Select.Where(c => c.Id == id).First();
 
             if (adminRole == null)
             {
-                    throw ApiException.BusinessRule("查询的管理员角色不存在");
+                throw ApiException.BusinessRule("查询的管理员角色不存在");
             }
 
-            return Void;
+            return adminRole;
         }
     }
 }

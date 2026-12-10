@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using SB.Framework.Core;
+using SB.Framework.Core.Attribute;
 using SB.Framework.Core.Expand;
 using SB.Framework.Core.Util;
 using SB.Framework.Models;
@@ -55,16 +56,16 @@ namespace SB.Framework.WebApi.Controllers
         /// id == 0 时按 filePath 删 disk_only 文件
         /// </summary>
         [HttpPost]
-        public Result Del([FromForm] int id, [FromForm] string? filePath = null)
-            => _service.Del(id, filePath);
+        public Result Del([FromBody] DeleteBackupRequest request)
+            => _service.Del(request.Id, request.FilePath);
 
         /// <summary>
         /// 从备份记录恢复数据库（高危：会覆盖整库）
         /// id == 0 时按 filePath 恢复 disk_only 文件
         /// </summary>
         [HttpPost]
-        public Task<Result> Restore([FromForm] int id, [FromForm] string? filePath = null, CancellationToken ct = default)
-            => _service.RestoreAsync(id, User.Username(), filePath, ct);
+        public Task<Result> Restore([FromBody] RestoreBackupRequest request, CancellationToken ct = default)
+            => _service.RestoreAsync(request.Id, User.Username(), request.FilePath, ct);
 
         /// <summary>
         /// 上传并导入备份文件（.zip 内含 .sql，或裸 .sql）。
@@ -73,7 +74,8 @@ namespace SB.Framework.WebApi.Controllers
         [HttpPost]
         [RequestSizeLimit(2L * 1024 * 1024 * 1024)] // 2 GB 单文件上限
         [RequestFormLimits(MultipartBodyLengthLimit = 2L * 1024 * 1024 * 1024)]
-        public async Task<Result> Import(IFormFile file, [FromForm] string? remark, CancellationToken ct)
+        [AllowMultipart("备份文件上传（.zip/.sql，最大 2 GB），必须走 multipart/form-data")]
+        public async Task<Result> Import([FromForm] IFormFile file, [FromQuery] string? remark, CancellationToken ct = default)
         {
             if (file == null || file.Length == 0)
                 throw ApiException.BusinessRule("请选择要上传的备份文件");
@@ -87,7 +89,7 @@ namespace SB.Framework.WebApi.Controllers
         /// 试运行校验一份备份（只读）：确认能解开、方言匹配、恢复工具可用
         /// </summary>
         [HttpPost]
-        public Task<Result> Validate([FromForm] int id, CancellationToken ct)
+        public Task<Result> Validate([FromQuery] int id, CancellationToken ct)
             => _service.ValidateBackupFileAsync(id, ct);
 
         /// <summary>
@@ -103,10 +105,10 @@ namespace SB.Framework.WebApi.Controllers
         /// 已 success 的会拒绝（避免重复）；CloudConfig 未配也拒绝
         /// </summary>
         [HttpPost]
-        public async Task<Result> UploadToCloud([FromForm] int id, CancellationToken ct)
+        public async Task UploadToCloud([FromQuery] int id, CancellationToken ct)
         {
             var record = _fsql.Select<DatabaseBackup>().Where(c => c.Id == id).First();
-            if (record == null) throw ApiException.BusinessRule("备份记录不存在");
+            if (record == null) throw ApiException.NotFound("备份记录不存在");
             if (record.RemoteUploadStatus == "success")
                 throw ApiException.BusinessRule("此备份已成功上传过，请勿重复");
 
@@ -123,7 +125,8 @@ namespace SB.Framework.WebApi.Controllers
                     .Set(c => c.RemoteUploadUrl, url)
                     .Set(c => c.RemoteUploadError, null)
                     .Where(c => c.Id == id).ExecuteAffrows();
-                return Void;
+                // 恢复：旧实现 Result.Success("上传成功")，成功文案即本端点的响应体
+                return;
             }
             _fsql.Update<DatabaseBackup>()
                 .Set(c => c.RemoteUploadStatus, "failed")
@@ -132,5 +135,27 @@ namespace SB.Framework.WebApi.Controllers
                 .Where(c => c.Id == id).ExecuteAffrows();
             throw ApiException.BusinessRule($"上传失败: {error}");
         }
+
+        #region 请求 DTO
+
+        /// <summary>删除备份请求体（id == 0 时按 filePath 删 disk_only 文件）</summary>
+        public sealed record DeleteBackupRequest
+        {
+            /// <summary>备份记录 Id；0 表示按 <see cref="FilePath"/> 处理磁盘文件</summary>
+            public int Id { get; set; } = default;
+            /// <summary>disk_only 文件的路径（Id == 0 时使用）</summary>
+            public string? FilePath { get; set; } = null;
+        }
+
+        /// <summary>恢复备份请求体（id == 0 时按 filePath 恢复 disk_only 文件）</summary>
+        public sealed record RestoreBackupRequest
+        {
+            /// <summary>备份记录 Id；0 表示按 <see cref="FilePath"/> 恢复磁盘文件</summary>
+            public int Id { get; set; } = default;
+            /// <summary>disk_only 文件的路径（Id == 0 时使用）</summary>
+            public string? FilePath { get; set; } = null;
+        }
+
+        #endregion
     }
 }

@@ -36,7 +36,7 @@ namespace SB.Feature.BackupReceive
         /// <summary>
         /// 接收上传：解码 logo + 落盘备份文件 + 入库
         /// </summary>
-        public async Task<Result> SaveUploadAsync(
+        public async Task<UploadedBackupDto> SaveUploadAsync(
             IFormFile file,
             string productEn,
             string productCn,
@@ -125,11 +125,16 @@ namespace SB.Feature.BackupReceive
             _logger.LogInformation("BackupReceive: 接收备份 {Product} from {Ip} ({Size} bytes) → {Path}",
                 productEn, clientIp, file.Length, relativePath);
 
-            return Void;
+            return new UploadedBackupDto
+            {
+                Id = record.Id,
+                FilePath = record.FilePath,
+                FileSize = record.FileSize,
+            };
         }
 
         /// <summary>按产品聚合：每行一个产品 + 备份次数 / 总大小 / 最近备份时间 / Logo</summary>
-        public Result GetProductList()
+        public List<ProductBackupSummaryDto> GetProductList()
         {
             // 同一 productEn 可能多次上传不同 logo / productCn，简化按 productEn 分组，
             // 详情字段（logo, productCn, ip 列表）用聚合后再补一次查询取最新一条
@@ -155,25 +160,25 @@ namespace SB.Feature.BackupReceive
                     .Where(c => c.ProductEn == g.productEn)
                     .GroupBy(c => c.ClientIp)
                     .ToList(x => x.Key);
-                return new
+                return new ProductBackupSummaryDto
                 {
-                    g.productEn,
-                    productCn = latest?.ProductCn ?? "",
-                    logoPath = latest?.LogoPath,
-                    primaryDomain = latest?.PrimaryDomain,
-                    g.backupCount,
-                    g.totalSize,
-                    g.latestBackupTime,
-                    g.latestReceivedTime,
-                    clientIps,
+                    ProductEn = g.productEn,
+                    ProductCn = latest?.ProductCn ?? "",
+                    LogoPath = latest?.LogoPath,
+                    PrimaryDomain = latest?.PrimaryDomain,
+                    BackupCount = g.backupCount,
+                    TotalSize = (long)g.totalSize,
+                    LatestBackupTime = g.latestBackupTime,
+                    LatestReceivedTime = g.latestReceivedTime,
+                    ClientIps = clientIps,
                 };
             }).ToList();
 
-            return Void;
+            return data;
         }
 
         /// <summary>单产品的备份记录列表（分页，按接收时间倒序）</summary>
-        public Result GetRecordList(string productEn, int page = 1, int pageSize = 20)
+        public SB.Framework.Models.PagedResult<BackupRemoteRecord> GetRecordList(string productEn, int page = 1, int pageSize = 20)
         {
             var data = _fsql.Select<BackupRemoteRecord>()
                 .Where(c => c.ProductEn == productEn)
@@ -181,7 +186,8 @@ namespace SB.Feature.BackupReceive
                 .Count(out var total)
                 .Page(page, pageSize)
                 .ToList();
-            return PagedResult<object>.From(data, total);
+            // 基类里有同名方法 PagedResult<T>(...)，这里显式写全类型名避免与方法名冲突
+            return SB.Framework.Models.PagedResult<BackupRemoteRecord>.From(data, total, page, pageSize);
         }
 
         /// <summary>按 Id 取单条（供下载接口拿文件路径）</summary>
@@ -195,7 +201,7 @@ namespace SB.Feature.BackupReceive
         /// **重要：本方法只能由 [Authorize JwtAdmin] 接口调用，绝不能给客户端 Anonymous 上传通道暴露删除入口**
         /// 文件删除失败仍删 DB 记录（运维用户自己清理孤儿文件）
         /// </summary>
-        public Result DeleteByAdmin(int id)
+        public void DeleteByAdmin(int id)
         {
             var record = _fsql.Select<BackupRemoteRecord>().Where(c => c.Id == id).First();
             if (record == null) throw ApiException.BusinessRule("备份记录不存在");
@@ -215,10 +221,10 @@ namespace SB.Feature.BackupReceive
             _fsql.Delete<BackupRemoteRecord>().Where(c => c.Id == id).ExecuteAffrows();
             _logger.LogInformation("BackupReceive: admin 删除备份 Id={Id} {Product}/{File}",
                 id, record.ProductEn, record.FileName);
-            return Void;
         }
 
         private static readonly Regex SafeSegmentRegex = new(@"[^a-zA-Z0-9._-]");
+
         private static string SanitizePathSegment(string s)
         {
             if (string.IsNullOrEmpty(s)) return "_";
@@ -226,5 +232,49 @@ namespace SB.Feature.BackupReceive
             // 避免 . / .. / 空字符串
             return safe.Trim('.', '_') is var t && string.IsNullOrEmpty(t) ? "_" : t;
         }
+    }
+
+    /// <summary>上传成功后的回执（取代旧的 <c>Result.Success(new { Id, FilePath, FileSize })</c> 匿名对象）。</summary>
+    public sealed class UploadedBackupDto
+    {
+        /// <summary>备份记录 Id</summary>
+        public int Id { get; set; }
+
+        /// <summary>服务端落盘相对路径</summary>
+        public string FilePath { get; set; } = "";
+
+        /// <summary>文件大小（字节）</summary>
+        public long FileSize { get; set; }
+    }
+
+    /// <summary>按产品聚合的备份汇总（取代旧的 <c>Result.Success(data)</c> 匿名对象列表）。</summary>
+    public sealed class ProductBackupSummaryDto
+    {
+        /// <summary>产品英文名</summary>
+        public string ProductEn { get; set; } = "";
+
+        /// <summary>产品中文名（取最新一条记录）</summary>
+        public string ProductCn { get; set; } = "";
+
+        /// <summary>Logo 本地相对路径（取最新一条记录）</summary>
+        public string? LogoPath { get; set; }
+
+        /// <summary>主域名（取最新一条记录）</summary>
+        public string? PrimaryDomain { get; set; }
+
+        /// <summary>该产品的备份次数</summary>
+        public int BackupCount { get; set; }
+
+        /// <summary>该产品备份文件总大小（字节）</summary>
+        public long TotalSize { get; set; }
+
+        /// <summary>最近一次客户端备份时间 (UTC)</summary>
+        public DateTime LatestBackupTime { get; set; }
+
+        /// <summary>最近一次服务端接收时间 (UTC)</summary>
+        public DateTime LatestReceivedTime { get; set; }
+
+        /// <summary>上传过该产品的客户端 IP 列表</summary>
+        public List<string> ClientIps { get; set; } = new();
     }
 }

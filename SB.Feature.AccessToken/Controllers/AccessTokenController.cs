@@ -36,17 +36,18 @@ namespace SB.Feature.AccessToken.Controllers
 
         /// <summary>签发新 key。明文仅在本响应返回一次。</summary>
         [HttpPost]
-        public Result Create(
-            [FromForm] string name,
-            [FromForm] int? accountId,
-            [FromForm] string? serviceAccount,
-            [FromForm] string? scopes,
-            [FromForm] bool fullAccess = false,
-            [FromForm] string? expiresAt = null,
-            [FromForm] int? rateLimitPerMinute = null,
-            [FromForm] string? ipAllowlist = null,
-            [FromForm] string? notes = null)
+        public CreatedKeyDto Create([FromBody] CreateApiKeyRequest request)
         {
+            var name = request.Name;
+            var accountId = request.AccountId;
+            var serviceAccount = request.ServiceAccount;
+            var scopes = request.Scopes;
+            var fullAccess = request.FullAccess;
+            var expiresAt = request.ExpiresAt;
+            var rateLimitPerMinute = request.RateLimitPerMinute;
+            var ipAllowlist = request.IpAllowlist;
+            var notes = request.Notes;
+
             if (string.IsNullOrWhiteSpace(name)) throw ApiException.BusinessRule("name 不能为空");
 
             var me = _fsql.Select<Admin>().Include(a => a.AdminRole).Where(a => a.Id == User.Id()).First();
@@ -107,71 +108,169 @@ namespace SB.Feature.AccessToken.Controllers
                 DenyReason = fullAccess ? "FullAccess" : null,
             });
 
-            return Void;
+            return new CreatedKeyDto
+            {
+                Id = created.Entity.Id,
+                Name = created.Entity.Name,
+                Token = created.Plaintext,           // 仅此一次
+                TokenPrefix = created.Entity.TokenPrefix,
+                AccountId = targetAccountId,
+                Scopes = created.Entity.Scopes,
+                FullAccess = created.Entity.FullAccess,
+                ExpiresAt = created.Entity.ExpiresAt,
+                RateLimitPerMinute = created.Entity.RateLimitPerMinute,
+            };
         }
 
         [HttpGet]
-        public Result List(string? keyword = null, int? accountId = null, int page = 1, int pageSize = 20)
+        public PagedResult<ApiKeyDto> List(string? keyword = null, int? accountId = null, int page = 1, int pageSize = 20)
         {
             var (items, total) = _keys.List(keyword, accountId, page, pageSize);
             // 不返回 TokenHash
-            var data = items.Select(k => new
-            {
-                k.Id, k.AccountId, k.Name, k.TokenPrefix, k.Scopes, k.FullAccess,
-                k.IpAllowlist, k.ExpiresAt, k.LastUsedAt, k.RateLimitPerMinute,
-                k.Notes, k.CreatedBy, k.ModifiedBy, k.RevokeReason, k.CreatedTime, k.UpdatedTime,
-            }).ToList();
-            return PagedResult<object>.From(data, total);
+            var data = items.Select(ToDto).ToList();
+            return PagedResult<ApiKeyDto>.From(data, total, page, pageSize);
         }
 
         [HttpGet]
-        public Result Detail(int id)
+        public ApiKeyDto Detail(int id)
         {
             var k = _keys.Detail(id);
-            if (k == null) throw ApiException.BusinessRule("不存在");
-            return Void;
+            if (k == null) throw ApiException.NotFound("不存在");
+            return ToDto(k);
         }
 
         [HttpPost]
-        public Result Update(
-            [FromForm] int id,
-            [FromForm] string? name = null,
-            [FromForm] string? scopes = null,
-            [FromForm] string? expiresAt = null,
-            [FromForm] int? rateLimitPerMinute = null,
-            [FromForm] string? ipAllowlist = null,
-            [FromForm] string? notes = null)
+        public void Update([FromBody] UpdateApiKeyRequest request)
         {
             var me = _fsql.Select<Admin>().Where(a => a.Id == User.Id()).First();
-            var ok = _keys.Update(id, name, scopes, ParseDate(expiresAt), rateLimitPerMinute, ipAllowlist, notes, me?.Username);
-            if (!ok) throw ApiException.BusinessRule("不存在");
-            _audit.WriteAsync(new ApiKeyAuditLog { KeyId = id, Action = "Updated", Result = "Success", Operator = me?.Username });
-            return Void;
+            var ok = _keys.Update(request.Id, request.Name, request.Scopes, ParseDate(request.ExpiresAt),
+                request.RateLimitPerMinute, request.IpAllowlist, request.Notes, me?.Username);
+            if (!ok) throw ApiException.NotFound("不存在");
+            _audit.WriteAsync(new ApiKeyAuditLog { KeyId = request.Id, Action = "Updated", Result = "Success", Operator = me?.Username });
         }
 
         [HttpPost]
-        public Result Revoke([FromForm] int id, [FromForm] string? reason = null)
+        public void Revoke([FromBody] RevokeApiKeyRequest request)
         {
             var me = _fsql.Select<Admin>().Where(a => a.Id == User.Id()).First();
-            var k = _keys.Detail(id);
-            if (k == null) throw ApiException.BusinessRule("不存在");
-            _keys.Revoke(id, reason, me?.Username);
+            var k = _keys.Detail(request.Id);
+            if (k == null) throw ApiException.NotFound("不存在");
+            _keys.Revoke(request.Id, request.Reason, me?.Username);
             _audit.WriteAsync(new ApiKeyAuditLog
             {
-                KeyId = id, KeyName = k.Name, TokenPrefix = k.TokenPrefix,
-                Action = "Revoked", Result = "Success", Operator = me?.Username, DenyReason = reason,
+                KeyId = request.Id, KeyName = k.Name, TokenPrefix = k.TokenPrefix,
+                Action = "Revoked", Result = "Success", Operator = me?.Username, DenyReason = request.Reason,
             });
-            return Void;
         }
 
         [HttpGet]
-        public Result Audit(int? keyId = null, string? action = null, int page = 1, int pageSize = 20)
+        public PagedResult<ApiKeyAuditLog> Audit(int? keyId = null, string? action = null, int page = 1, int pageSize = 20)
         {
             var (items, total) = _audit.Query(keyId, action, null, null, null, page, pageSize);
-            return PagedResult<object>.From(items, total);
+            return PagedResult<ApiKeyAuditLog>.From(items, total, page, pageSize);
         }
+
+        private static ApiKeyDto ToDto(ApiKey k) => new()
+        {
+            Id = k.Id, AccountId = k.AccountId, Name = k.Name, TokenPrefix = k.TokenPrefix,
+            Scopes = k.Scopes, FullAccess = k.FullAccess, IpAllowlist = k.IpAllowlist,
+            ExpiresAt = k.ExpiresAt, LastUsedAt = k.LastUsedAt, RateLimitPerMinute = k.RateLimitPerMinute,
+            Notes = k.Notes, CreatedBy = k.CreatedBy, ModifiedBy = k.ModifiedBy,
+            RevokeReason = k.RevokeReason, CreatedTime = k.CreatedTime, UpdatedTime = k.UpdatedTime,
+        };
 
         private static DateTime? ParseDate(string? s)
             => string.IsNullOrWhiteSpace(s) ? null : (DateTime.TryParse(s, out var d) ? d : null);
+
+        /// <summary>签发结果。<see cref="Token"/> 是明文 key,仅本响应返回一次,之后不可再取。</summary>
+        public sealed class CreatedKeyDto
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = "";
+            /// <summary>明文 key —— 仅此一次返回</summary>
+            public string Token { get; set; } = "";
+            public string TokenPrefix { get; set; } = "";
+            public int AccountId { get; set; }
+            public string? Scopes { get; set; }
+            public bool FullAccess { get; set; }
+            public DateTime? ExpiresAt { get; set; }
+            public int? RateLimitPerMinute { get; set; }
+        }
+
+        /// <summary>key 列表 / 详情视图(刻意不含 TokenHash)。</summary>
+        public sealed class ApiKeyDto
+        {
+            public int Id { get; set; }
+            public int AccountId { get; set; }
+            public string Name { get; set; } = "";
+            public string TokenPrefix { get; set; } = "";
+            public string? Scopes { get; set; }
+            public bool FullAccess { get; set; }
+            public string? IpAllowlist { get; set; }
+            public DateTime? ExpiresAt { get; set; }
+            public DateTime? LastUsedAt { get; set; }
+            public int? RateLimitPerMinute { get; set; }
+            public string? Notes { get; set; }
+            public string CreatedBy { get; set; } = "";
+            public string? ModifiedBy { get; set; }
+            public string? RevokeReason { get; set; }
+            public DateTime CreatedTime { get; set; }
+            public DateTime? UpdatedTime { get; set; }
+        }
+
+        /// <summary>签发 key 请求体(原 9 个 [FromForm] 参数;框架业务接口统一 JSON)。</summary>
+        public sealed class CreateApiKeyRequest
+        {
+            /// <summary>key 名称(必填)</summary>
+            public string Name { get; set; } = "";
+
+            /// <summary>绑定已有账号 SB_Admin.Id(与 <see cref="ServiceAccount"/> 二选一)</summary>
+            public int? AccountId { get; set; }
+
+            /// <summary>服务账号用户名(不存在则自动创建,继承签发者角色;与 <see cref="AccountId"/> 二选一)</summary>
+            public string? ServiceAccount { get; set; }
+
+            /// <summary>逗号分隔 scope 列表;null = 所有 [Scope] 端点放行</summary>
+            public string? Scopes { get; set; }
+
+            /// <summary>FullAccess(god)key —— 仅 super 可签发且需功能开关</summary>
+            public bool FullAccess { get; set; }
+
+            /// <summary>过期时间(可解析的日期字符串);FullAccess 必须设置</summary>
+            public string? ExpiresAt { get; set; }
+
+            /// <summary>每分钟请求上限(0/null = 不限)</summary>
+            public int? RateLimitPerMinute { get; set; }
+
+            /// <summary>逗号分隔的允许来源 IP/前缀</summary>
+            public string? IpAllowlist { get; set; }
+
+            /// <summary>备注</summary>
+            public string? Notes { get; set; }
+        }
+
+        /// <summary>更新 key 请求体(原 7 个 [FromForm] 参数)。</summary>
+        public sealed class UpdateApiKeyRequest
+        {
+            /// <summary>要更新的 key Id</summary>
+            public int Id { get; set; }
+
+            public string? Name { get; set; }
+            public string? Scopes { get; set; }
+            public string? ExpiresAt { get; set; }
+            public int? RateLimitPerMinute { get; set; }
+            public string? IpAllowlist { get; set; }
+            public string? Notes { get; set; }
+        }
+
+        /// <summary>吊销 key 请求体(原 2 个 [FromForm] 参数)。</summary>
+        public sealed class RevokeApiKeyRequest
+        {
+            /// <summary>要吊销的 key Id</summary>
+            public int Id { get; set; }
+
+            /// <summary>吊销原因(写入审计 DenyReason)</summary>
+            public string? Reason { get; set; }
+        }
     }
 }

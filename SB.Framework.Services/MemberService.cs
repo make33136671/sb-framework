@@ -3,6 +3,7 @@ using SB.Framework.Core.Attribute;
 using SB.Framework.Core.Util;
 using SB.Framework.Models;
 using SB.Framework.Core;
+using PagedType = SB.Framework.Models.PagedResult<object>; // 基类有同名方法 PagedResult(...)，避免 CS0119 歧义
 
 namespace SB.Framework.Services
 {
@@ -63,7 +64,7 @@ namespace SB.Framework.Services
             return Select.Where(c => c.Id == memberId).First();
         }
 
-        public virtual Result GetList(int? id = null, string? keyword = null, UserStatus? status = null,
+        public virtual PagedType GetList(int? id = null, string? keyword = null, UserStatus? status = null,
             string field = "", string order = "", int page = 1, int pageSize = 20)
         {
             var query = Select;
@@ -75,7 +76,7 @@ namespace SB.Framework.Services
 
             var members = query.Count(out long dataCount).Page(page, pageSize).ToList();
             if (members.Count == 0)
-                return PagedResult<object>.From(new List<object>(), dataCount);
+                return PagedType.From(new List<object>(), dataCount);
 
             // 查询邀请人名称
             var parentIds = members.Where(m => m.ParentId.HasValue).Select(m => m.ParentId!.Value).Distinct().ToList();
@@ -103,13 +104,13 @@ namespace SB.Framework.Services
                 DirectInviteCount = directCountMap.ContainsKey(m.Id) ? directCountMap[m.Id] : 0,
             }).ToList();
 
-            return PagedResult<object>.From(data, dataCount);
+            return PagedType.From(data, dataCount);
         }
 
         /// <summary>
         /// 获取会员树形结构数据（指定会员及其所有后代）
         /// </summary>
-        public virtual Result GetMemberTree(int memberId)
+        public virtual object GetMemberTree(int memberId)
         {
             var root = Select.Where(c => c.Id == memberId).First();
             if (root == null)
@@ -128,13 +129,26 @@ namespace SB.Framework.Services
 
             var rootDirectCount = descendants.Count(d => d.ParentId == memberId);
 
-            return Void;
+            return new
+            {
+                root = new
+                {
+                    root.Id, root.Username, root.Name, root.InvitationCode,
+                    root.CreatedTime, root.Status, DirectChildCount = rootDirectCount
+                },
+                descendants = descendants.Select(d => new
+                {
+                    d.Id, d.ParentId, d.Username, d.Name, d.InvitationCode,
+                    d.CreatedTime, d.Status,
+                    DirectChildCount = childCountMap.ContainsKey(d.Id) ? childCountMap[d.Id] : 0
+                }),
+            };
         }
 
         /// <summary>
         /// 获取直接子级会员列表（懒加载树用）
         /// </summary>
-        public virtual Result GetChildren(int? parentId)
+        public virtual object GetChildren(int? parentId)
         {
             var query = parentId.HasValue
                 ? Select.Where(c => c.ParentId == parentId.Value)
@@ -159,10 +173,10 @@ namespace SB.Framework.Services
                 IsLeaf = !childCounts.ContainsKey(m.Id),
             });
 
-            return Void;
+            return data;
         }
 
-        public virtual Result Create(Member member)
+        public virtual Member Create(Member member)
         {
             var existing = Select.Where(c => c.Username == member.Username).First();
             if (existing != null)
@@ -176,7 +190,7 @@ namespace SB.Framework.Services
             return member;
         }
 
-        public virtual Result Edit(Member member)
+        public virtual void Edit(Member member)
         {
             var existing = Select.Where(c => c.Id == member.Id).First();
             if (existing == null)
@@ -189,27 +203,26 @@ namespace SB.Framework.Services
             existing.RealNameStatus = member.RealNameStatus;
 
             Update(existing);
-            return Void;
         }
 
         /// <summary>
         /// 重置登录密码
         /// </summary>
-        public virtual Result ResetPassword(int id, string newPassword)
+        public virtual void ResetPassword(int id, string newPassword)
         {
             var member = Select.Where(c => c.Id == id).First();
             if (member == null)
                 throw ApiException.BusinessRule("用户不存在");
 
             member.Password = PasswordUtil.EncryptPassword(newPassword);
-            UpdateDiy.UpdateColumns(c => c.Password).SetSource(member).ExecuteAffrows();
-            return Void;
+            member.TokenVersion += 1; // 改密码后所有旧 token 立即失效
+            UpdateDiy.UpdateColumns(c => new { c.Password, c.TokenVersion }).SetSource(member).ExecuteAffrows();
         }
 
         /// <summary>
         /// 获取会员推荐树
         /// </summary>
-        public virtual Result GetReferralTree(int memberId)
+        public virtual object GetReferralTree(int memberId)
         {
             var member = Select.Where(c => c.Id == memberId).First();
             if (member == null)
@@ -242,13 +255,19 @@ namespace SB.Framework.Services
 
             var totalDescendants = Select.Where(c => c.AncestryPath!.Contains($"/{memberId}/")).Count();
 
-            return Void;
+            return new
+            {
+                member = new { member.Id, member.Username, member.Name, member.ParentId, member.AncestryPath },
+                ancestors,
+                children,
+                totalDescendants,
+            };
         }
 
         /// <summary>
         /// 会员搜索（下拉选择用）
         /// </summary>
-        public virtual Result Search(string? keyword = null, int limit = 20)
+        public virtual object Search(string? keyword = null, int limit = 20)
         {
             var query = Select;
 
@@ -272,7 +291,7 @@ namespace SB.Framework.Services
                 c.Avatar,
             });
 
-            return Void;
+            return list;
         }
     }
 }

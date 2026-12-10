@@ -30,38 +30,44 @@ namespace SB.Framework.WebApi.Controllers
 
         /// <summary>当前品牌规格与资产清单（未生成过时返回默认规格、generated=false）</summary>
         [HttpGet]
-        public Result Current()
+        public object Current()
         {
             var spec = BrandIconGenerator.LoadSpec(StorageDir);
             if (spec == null)
-                return Void;
+                return new { generated = false, spec = BrandIconGenerator.DefaultSpec(null, null) };
 
-            return Void;
+            return new
+            {
+                generated = true,
+                spec,
+                assets = ListAssets(),
+            };
         }
 
         /// <summary>
-        /// 重新生成全套品牌图标（form-urlencoded）。
+        /// 重新生成全套品牌图标（JSON 请求体）。
         /// monogram 必填（1-3 字符）；accentFrom/accentTo 可选（#22D3EE/#3B82F6 默认）。
         /// </summary>
         [HttpPost]
-        public Result Regenerate(
-            [FromForm] string monogram,
-            [FromForm] string? accentFrom,
-            [FromForm] string? accentTo)
+        public object Regenerate([FromBody] BrandRegenerateRequest request)
         {
-            var mono = (monogram ?? "").Trim().ToUpperInvariant();
+            var mono = (request.Monogram ?? "").Trim().ToUpperInvariant();
             if (mono.Length is < 1 or > 3)
                 throw ApiException.BusinessRule("单字标必须是 1-3 个字符");
 
             var current = BrandIconGenerator.LoadSpec(StorageDir)
                 ?? BrandIconGenerator.DefaultSpec(null, null);
             current.Monogram = mono;
-            if (!string.IsNullOrWhiteSpace(accentFrom)) current.AccentFrom = accentFrom!.Trim();
-            if (!string.IsNullOrWhiteSpace(accentTo)) current.AccentTo = accentTo!.Trim();
+            if (!string.IsNullOrWhiteSpace(request.AccentFrom)) current.AccentFrom = request.AccentFrom!.Trim();
+            if (!string.IsNullOrWhiteSpace(request.AccentTo)) current.AccentTo = request.AccentTo!.Trim();
             current.GeneratedAt = AppTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
 
             var saved = BrandIconGenerator.GenerateAll(StorageDir, current);
-            return Void;
+            return new
+            {
+                spec = saved,
+                assets = ListAssets(),
+            };
         }
 
         /// <summary>打包下载 brand/ 目录（zip，含 SVG 原件 / PNG / brand.json）</summary>
@@ -82,6 +88,17 @@ namespace SB.Framework.WebApi.Controllers
             }
             ms.Position = 0;
             return File(ms, "application/zip", "brand-assets.zip");
+        }
+
+        /// <summary>重新生成品牌图标请求体</summary>
+        public sealed record BrandRegenerateRequest
+        {
+            /// <summary>单字标（1-3 字符），必填</summary>
+            public string Monogram { get; set; } = "";
+            /// <summary>渐变起始色（#RRGGBB），可空</summary>
+            public string? AccentFrom { get; set; } = null;
+            /// <summary>渐变结束色（#RRGGBB），可空</summary>
+            public string? AccentTo { get; set; } = null;
         }
 
         private object ListAssets()

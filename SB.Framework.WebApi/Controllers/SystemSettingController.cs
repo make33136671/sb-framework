@@ -28,7 +28,7 @@ namespace SB.Framework.WebApi.Controllers
         /// <param name="pageSize">单页系统设置数量</param>
         /// <returns>系统设置分页对象</returns>
         [HttpGet]
-        public Result List(string key = "", string name = "", string field = "", string order = "", int page = 1, int pageSize = 10)
+        public PagedResult<object> List(string key = "", string name = "", string field = "", string order = "", int page = 1, int pageSize = 10)
         {
             return _systemSettingService.GetList(key, name, field, order, page, pageSize);
         }
@@ -38,7 +38,7 @@ namespace SB.Framework.WebApi.Controllers
         /// </summary>
 
         [HttpGet(Name = "SystemSettingCategoryWithSettingList")]
-        public Result GetCategoryWithSettingList(int? categoryId = null, string field = "", string order = "", int page = 1, int pageSize = 10)
+        public PagedResult<object> GetCategoryWithSettingList(int? categoryId = null, string field = "", string order = "", int page = 1, int pageSize = 10)
         {
             return _systemSettingService.GetCategoryWithSettingList(categoryId, field, order, page, pageSize);
         }
@@ -47,75 +47,77 @@ namespace SB.Framework.WebApi.Controllers
         /// 查询系统设置
         /// </summary>
         [HttpGet(Name = "SystemSettingQuerySystemSetting")]
-        public Result QuerySystemSetting(string key) => _systemSettingService.QuerySystemSetting(key);
+        public PagedResult<object> QuerySystemSetting(string key) => _systemSettingService.QuerySystemSetting(key);
 
         /// <summary>
         /// 按 Key 精确查询单个系统设置项（前端按 key 取配置值用）
         /// </summary>
         [HttpGet]
-        public Result GetByKey(string key)
+        public SystemSetting GetByKey(string key)
         {
-            if (string.IsNullOrWhiteSpace(key)) throw ApiException.BusinessRule("key 不能为空");
+            if (string.IsNullOrWhiteSpace(key)) throw ApiException.Validation("key 不能为空");
             var setting = _systemSettingService.Select.Where(c => c.Key == key.Trim()).First();
-            if (setting == null) throw ApiException.BusinessRule("设置不存在");
-            return Void;
+            if (setting == null) throw ApiException.NotFound("设置不存在");
+            // 恢复：旧实现 Result.Success(setting) 的数据被机械转换丢成 Void，这里恢复返回该设置项
+            return setting;
         }
 
         /// <summary>
         /// 添加系统设置
         /// </summary>
         [HttpPost(Name = "SystemSettingAdd")]
-        public Result Add([FromForm] SystemSetting systemSetting)
+        public SystemSetting Add([FromBody] SystemSetting systemSetting)
         {
             return _systemSettingService.Create(systemSetting);
         }
 
         /// <summary>
-        /// 更新系统设置
+        /// 更新系统设置，返回保存后的设置项
         /// </summary>
         [HttpPost]
-        public Result Edit([FromForm] SystemSetting systemSetting)
+        public SystemSetting Edit([FromBody] SystemSetting systemSetting)
         {
             return _systemSettingService.Edit(systemSetting);
         }
 
         /// <summary>
-        /// 批量保存系统设置
+        /// 批量保存系统设置，返回保存后的设置项列表。
+        /// 请求体是真正的 JSON 数组：<c>{ "settings": [ { ... }, { ... } ] }</c>。
         /// </summary>
         [HttpPost(Name = "SystemSettingSaveList")]
-        public Result SaveList([FromForm] string settings)
+        public List<SystemSetting> SaveList([FromBody] SaveSystemSettingListRequest request)
         {
-            if (string.IsNullOrWhiteSpace(settings))
-throw ApiException.BusinessRule("数据内容为空");
+            if (request.Settings == null || request.Settings.Count == 0)
+                throw ApiException.Validation("数据内容为空,保存失败!");
 
-            var jsonOptions = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-            jsonOptions.Converters.Add(new LenientStringConverter());
-            // 必须与全局序列化配置（SbFrameworkExtensions.AddJsonOptions 的 JsonStringEnumConverter）对称：
-            // 读取端点把枚举序列化成字符串（displayType:"InputNumber"），前端整行回传时
-            // 若这里按数字解析枚举 → JsonException → 500「服务器内部错误」，系统设置永远存不上。
-            // 同时容忍数字与字符串两种写法（旧前端/手工构造的载荷）。
-            jsonOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
-            List<SystemSetting> systemSettingList = System.Text.Json.JsonSerializer.Deserialize<List<SystemSetting>>(settings, jsonOptions)!;
-
-            return _systemSettingService.SaveList(systemSettingList);
+            // 枚举已在模型绑定时由全局 JsonStringEnumConverter 处理（兼容字符串与数字两种写法），
+            // 这里不再二次反序列化，避免「把 JSON 文本再塞进 JSON」的老结构。
+            return _systemSettingService.SaveList(request.Settings);
         }
 
         /// <summary>
-        /// 删除系统设置
+        /// 删除系统设置（纯命令，无响应体）
         /// </summary>
         [HttpPost(Name = "SystemSettingDel")]
-        public Result Del([FromForm] int id)
+        public void Del([FromQuery] int id)
         {
-            return _systemSettingService.Del(id);
+            _systemSettingService.Del(id);
         }
 
         /// <summary>
         /// 系统设置详细信息
         /// </summary>
         [HttpGet(Name = "SystemSettingDetail")]
-        public Result Detail(int id)
+        public SystemSetting Detail(int id)
         {
             return _systemSettingService.Detail(id);
+        }
+
+        /// <summary>批量保存系统设置的请求体</summary>
+        public sealed record SaveSystemSettingListRequest
+        {
+            /// <summary>要保存的设置项列表（整行回传）</summary>
+            public List<SystemSetting> Settings { get; set; } = new();
         }
     }
 

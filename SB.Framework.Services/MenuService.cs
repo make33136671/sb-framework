@@ -7,6 +7,7 @@ using SB.Framework.Core.FreeSql;
 using SB.Framework.Models;
 using SB.Framework.Models.Dto;
 using SB.Framework.Core;
+using PagedType = SB.Framework.Models.PagedResult<object>; // 基类有同名方法 PagedResult(...)，避免 CS0119 歧义
 
 namespace SB.Framework.Services
 {
@@ -44,7 +45,7 @@ namespace SB.Framework.Services
                 .ToList();
         }
 
-        public virtual Result GetTreeList(string name, string title, string field, string order, int page, int pageSize)
+        public virtual PagedType GetTreeList(string name, string title, string field, string order, int page, int pageSize)
         {
             var cacheKey = CACHE_KEY_ALL_MENUS;
             var allMenus = _cacheService.Get<List<VbenMenu>>(cacheKey);
@@ -93,7 +94,7 @@ namespace SB.Framework.Services
                 return m;
             }).ToList();
 
-            return PagedResult<object>.From(treeData, dataCount);
+            return PagedType.From(treeData, dataCount);
         }
 
         private object GetPropertyValue(VbenMenu menu, string propertyName)
@@ -111,7 +112,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 获取权限菜单列表
         /// </summary>
-        public virtual Result GetList(string name = "", string title = "", string field = "", string order = "", int page = 1, int pageSize = 999)
+        public virtual PagedType GetList(string name = "", string title = "", string field = "", string order = "", int page = 1, int pageSize = 999)
         {
             var query = Select.Include(c => c.ParentMenu);
 
@@ -122,24 +123,24 @@ namespace SB.Framework.Services
 
             var data = query.Count(out long dataCount).Page(page, pageSize).ToList();
 
-            return PagedResult<object>.From(data, dataCount);
+            return PagedType.From(data, dataCount);
         }
 
         /// <summary>
         /// 获取权限菜单列表
         /// </summary>
-        public virtual Result QueryMenu(string key = "")
+        public virtual PagedType QueryMenu(string key = "")
         {
             var query = Select.Include(c => c.ParentMenu);
             var data = query.OrderBy(c => c.Id).Count(out long dataCount).ToList();
 
-            return PagedResult<object>.From(data, dataCount);
+            return PagedType.From(data, dataCount);
         }
 
         /// <summary>
         /// 创建权限菜单 (自动清除菜单树缓存)
         /// </summary>
-        public virtual Result Create(Menu menu)
+        public virtual Menu Create(Menu menu)
         {
             menu = this.Insert(menu);
 
@@ -154,7 +155,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 更新权限菜单 (自动清除菜单树缓存)
         /// </summary>
-        public virtual Result Edit(Menu menu)
+        public virtual Menu Edit(Menu menu)
         {
             int count = this.UpdateDiy.UpdateColumns(c => new
             {
@@ -186,12 +187,12 @@ namespace SB.Framework.Services
         /// <summary>
         /// 删除权限菜单（级联删除子菜单） — override 基类，需要清缓存
         /// </summary>
-        public override Result Del(int id)
+        public override void Del(int id)
         {
             Menu menu = this.Select.Where(c => c.Id == id).First();
             if (menu == null)
             {
-                    throw ApiException.BusinessRule("权限菜单不存在");
+                throw ApiException.BusinessRule("权限菜单不存在");
             }
 
             // 获取所有子菜单（包括嵌套的子菜单）
@@ -213,8 +214,6 @@ namespace SB.Framework.Services
             _cacheService.Remove(CACHE_KEY_ALL_MENUS);
             _cacheService.RemoveByPrefix(CACHE_KEY_ADMIN_MENU_PREFIX);
             _logger.LogInformation($"菜单缓存已清除 (菜单删除: ID={id}, 共删除 {count} 条记录)");
-
-            return Void;
         }
 
         /// <summary>
@@ -238,44 +237,44 @@ namespace SB.Framework.Services
         /// <summary>
         /// 查询权限菜单详情 — override 基类，需要 Include ParentMenu
         /// </summary>
-        public override Result Detail(int id)
+        public override Menu Detail(int id)
         {
             var query = this.Select.Include(c => c.ParentMenu);
             Menu menu = query.Where(c => c.Id == id).First();
 
             if (menu == null)
             {
-                    throw ApiException.BusinessRule("查询的权限菜单不存在");
+                throw ApiException.BusinessRule("查询的权限菜单不存在");
             }
 
-            return Void;
+            return menu;
         }
 
         /// <summary>
         /// 改变权限菜单显示状态
         /// </summary>
-        public virtual Result ChangeShow(int id)
+        public virtual Menu ChangeShow(int id)
         {
             Menu menu = this.Select.Where(c => c.Id == id).First();
 
             if (menu == null)
             {
-                    throw ApiException.BusinessRule("查询的权限菜单不存在");
+                throw ApiException.BusinessRule("查询的权限菜单不存在");
             }
 
-            return Void;
+            return menu;
         }
 
         /// <summary>
         /// 修改菜单属性 (自动清除菜单树缓存)
         /// </summary>
-        public virtual Result UpdateMenu(int id, string field, string val)
+        public virtual Menu UpdateMenu(int id, string field, string val)
         {
             Menu menu = this.Select.Where(c => c.Id == id).First();
 
             if (menu == null)
             {
-                    throw ApiException.BusinessRule("菜单不存在");
+                throw ApiException.BusinessRule("菜单不存在");
             }
 
             switch (field)
@@ -310,7 +309,7 @@ namespace SB.Framework.Services
             _cacheService.RemoveByPrefix(CACHE_KEY_ADMIN_MENU_PREFIX);
             _logger.LogInformation($"菜单缓存已清除 (菜单属性更新: Id={id}, Field={field})");
 
-            return Void;
+            return menu;
         }
 
         /// <summary>

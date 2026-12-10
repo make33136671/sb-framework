@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authorization;
-using SB.Framework.Core.Attribute;
 using Microsoft.AspNetCore.Mvc;
 using SB.Framework.WebApi.Middleware;
 using SB.Framework.Core.Util;
@@ -30,16 +29,16 @@ public class SetupController : Controller
     /// 获取安装状态
     /// </summary>
     [HttpGet]
-    public Result Status()
+    public object Status()
     {
-        return Void;
+        return new { installed = _setupService.IsInstalled() };
     }
 
     /// <summary>
     /// 推断默认部署路径（admin / h5），供安装向导第 4 步预填
     /// </summary>
     [HttpGet]
-    public Result DeployHints()
+    public object DeployHints()
     {
         if (_setupService.IsInstalled())
             throw ApiException.BusinessRule("系统已安装");
@@ -50,8 +49,7 @@ public class SetupController : Controller
     /// 测试数据库连接
     /// </summary>
     [HttpPost]
-    [AllowJsonBody]
-        public Result TestDatabase([FromBody] DatabaseConfigDto config)
+    public object TestDatabase([FromBody] DatabaseConfigDto config)
     {
         if (_setupService.IsInstalled())
             throw ApiException.BusinessRule("系统已安装");
@@ -63,13 +61,12 @@ public class SetupController : Controller
     /// 测试 Redis 连接
     /// </summary>
     [HttpPost]
-    [AllowJsonBody]
-        public Result TestRedis([FromBody] RedisConfigDto config)
+    public void TestRedis([FromBody] RedisConfigDto config)
     {
         if (_setupService.IsInstalled())
             throw ApiException.BusinessRule("系统已安装");
 
-        return _setupService.TestRedisConnection(config);
+        _setupService.TestRedisConnection(config);
     }
 
     /// <summary>
@@ -78,8 +75,7 @@ public class SetupController : Controller
     /// 安装向导据此预览：用户可用生成结果、改传上传图，或留空（安装时自动生成默认品牌图标）。
     /// </summary>
     [HttpPost]
-    [AllowJsonBody(Reason = "嵌套对象 + 前端 setupFetch 统一 JSON 提交，与 TestDatabase/TestRedis/Install 一致")]
-        public Result GenerateLogo([FromBody] SetupGenerateLogoRequest request)
+    public object GenerateLogo([FromBody] SetupGenerateLogoRequest request)
     {
         if (_setupService.IsInstalled())
             throw ApiException.BusinessRule("系统已安装");
@@ -91,20 +87,17 @@ public class SetupController : Controller
     /// 执行系统安装
     /// </summary>
     [HttpPost]
-    [AllowJsonBody]
-        public Result Install([FromBody] SetupRequest request)
+    public object Install([FromBody] SetupRequest request)
     {
         if (_setupService.IsInstalled())
             throw ApiException.BusinessRule("系统已安装");
 
+        // 失败时 Service 内部会回滚并抛 ApiException，能走到这里的都是安装成功
         var result = _setupService.Install(request);
 
-        if (result.Code == 0)
-        {
-            // 安装成功后延迟重启应用，让响应先返回给客户端
-            // systemd Restart=always 会自动重新拉起进程，届时注册全部服务
-            AppShutdownHelper.GracefulStop(_appLifetime);
-        }
+        // 安装成功后延迟重启应用，让响应先返回给客户端
+        // systemd Restart=always 会自动重新拉起进程，届时注册全部服务
+        AppShutdownHelper.GracefulStop(_appLifetime);
 
         return result;
     }

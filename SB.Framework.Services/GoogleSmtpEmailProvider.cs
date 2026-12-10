@@ -18,7 +18,7 @@ namespace SB.Framework.Services
             _logger = logger;
         }
 
-        public async Task<Result> SendEmailAsync(string to, string subject, string body, bool isHtml = true)
+        public async Task SendEmailAsync(string to, string subject, string body, bool isHtml = true)
         {
             try
             {
@@ -44,7 +44,6 @@ namespace SB.Framework.Services
 
                 await client.SendMailAsync(message);
                 _logger.LogInformation("Google SMTP 邮件已发送至 {To}", to);
-                return Void;
             }
             catch (Exception ex)
             {

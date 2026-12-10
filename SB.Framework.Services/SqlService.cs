@@ -32,7 +32,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 执行 SQL 语句
         /// </summary>
-        public Result Execute(string sql)
+        public object Execute(string sql)
         {
             if (string.IsNullOrWhiteSpace(sql))
                 throw ApiException.BusinessRule("SQL 不能为空");
@@ -60,13 +60,23 @@ namespace SB.Framework.Services
                     }
 
                     _logger.LogInformation("SQL 执行: 查询返回 {Count} 行", rows.Count);
-                    return Void;
+                    return new
+                    {
+                        type = "query",
+                        columns,
+                        rows,
+                        rowCount = rows.Count
+                    };
                 }
                 else
                 {
                     var affected = _fsql.Ado.ExecuteNonQuery(sql);
                     _logger.LogInformation("SQL 执行: 影响 {Count} 行", affected);
-                    return Void;
+                    return new
+                    {
+                        type = "execute",
+                        affectedRows = affected
+                    };
                 }
             }
             catch (Exception ex)

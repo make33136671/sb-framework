@@ -16,28 +16,49 @@ namespace SB.Framework.WebApi.Controllers
             _service = service;
         }
 
+        /// <summary>
+        /// 实名审核分页列表
+        /// </summary>
         [HttpGet]
-        public Result List(RealNameStatus? status = null, string? keyword = null,
+        public PagedResult<object> List(RealNameStatus? status = null, string? keyword = null,
             string field = "", string order = "", int page = 1, int pageSize = 20)
         {
             return _service.GetList(status, keyword, field, order, page, pageSize);
         }
 
+        /// <summary>
+        /// 实名申请详情
+        /// </summary>
         [HttpGet]
-        public Result Detail(int id) => _service.Detail(id);
+        public MemberRealName Detail(int id) => _service.Detail(id);
 
+        /// <summary>
+        /// 通过实名审核（纯命令，无响应体）
+        /// </summary>
         [HttpPost]
-        public Result Approve([FromForm] int id)
+        public void Approve([FromQuery] int id)
         {
             int adminId = HttpContext.User.Id();
-            return _service.Approve(id, adminId);
+            _service.Approve(id, adminId);
         }
 
+        /// <summary>
+        /// 驳回实名审核（纯命令，无响应体）
+        /// </summary>
         [HttpPost]
-        public Result Reject([FromForm] int id, [FromForm] string? reason = null)
+        public void Reject([FromBody] RejectRealNameRequest request)
         {
             int adminId = HttpContext.User.Id();
-            return _service.Reject(id, adminId, reason);
+            _service.Reject(request.Id, adminId, request.Reason);
+        }
+
+        /// <summary>驳回实名审核请求体</summary>
+        public sealed record RejectRealNameRequest
+        {
+            /// <summary>实名申请 Id</summary>
+            public int Id { get; set; } = default;
+            /// <summary>驳回理由（可选）</summary>
+            public string? Reason { get; set; } = null;
         }
     }
 }

@@ -15,6 +15,10 @@ namespace SB.Framework.WebApi.Extensions
         {
             var cacheConfig = AppGlobal.AppSettings.CacheConfig;
 
+            // IMemoryCache 始终注册：ICacheService 的 Memory 实现、以及框架内部零散用途都要它，
+            // Redis 模式下也必须有，否则 CacheMemoryCacheService 解析不进 DI
+            services.AddMemoryCache();
+
             // 如果禁用缓存，使用 Null Object 模式的缓存服务
             if (!cacheConfig.Enabled)
             {
@@ -43,7 +47,6 @@ namespace SB.Framework.WebApi.Extensions
             else
             {
                 // 默认使用 MemoryCache
-                services.AddMemoryCache();
                 services.AddSingleton<ICacheService, CacheMemoryCacheService>();
             }
 

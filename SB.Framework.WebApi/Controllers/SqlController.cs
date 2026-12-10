@@ -19,26 +19,38 @@ namespace SB.Framework.WebApi.Controllers
         /// 执行 SQL
         /// </summary>
         [HttpPost]
-        public Result Execute([FromForm] string sql)
+        public object Execute([FromBody] ExecuteSqlRequest request)
         {
-            return _service.Execute(sql);
+            return _service.Execute(request.Sql);
         }
 
         /// <summary>
         /// 导出查询结果为 CSV
         /// </summary>
+        /// <exception cref="ApiException">导出失败（400，由全局中间件映射为 ProblemDetails）</exception>
         [HttpPost]
-        public IActionResult ExportCsv([FromForm] string sql)
+        public IActionResult ExportCsv([FromBody] ExecuteSqlRequest request)
         {
             try
             {
-                var (data, fileName) = _service.ExportCsv(sql);
+                var (data, fileName) = _service.ExportCsv(request.Sql);
                 return File(data, "text/csv; charset=utf-8", fileName);
+            }
+            catch (ApiException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
-                return BadRequest(new { code = -1, message = $"导出失败: {ex.Message}" });
+                throw ApiException.BadRequest($"导出失败: {ex.Message}");
             }
+        }
+
+        /// <summary>执行 / 导出 SQL 的请求体</summary>
+        public sealed record ExecuteSqlRequest
+        {
+            /// <summary>要执行的 SQL 语句</summary>
+            public string Sql { get; set; } = "";
         }
     }
 }

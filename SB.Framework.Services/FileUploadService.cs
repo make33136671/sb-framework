@@ -19,9 +19,11 @@ namespace SB.Framework.Services
             _env = env;
         }
 
-        public virtual Result Upload(IFormFile file) => Upload(file, string.Empty);
+        /// <summary>上传文件（默认子目录为空）；失败抛 <see cref="ApiException"/>，成功返回文件信息对象</summary>
+        public virtual object Upload(IFormFile file) => Upload(file, string.Empty);
 
-        public virtual Result Upload(IFormFile file, string subPath)
+        /// <summary>上传文件到指定子目录；失败抛 <see cref="ApiException"/>，成功返回文件名/地址/大小/storageKey</summary>
+        public virtual object Upload(IFormFile file, string subPath)
         {
             if (file == null || file.Length == 0)
                 throw ApiException.BusinessRule("请选择要上传的文件");

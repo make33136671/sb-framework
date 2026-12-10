@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Hosting;
+using SB.Framework.Core.Attribute;
 using SB.Framework.Models;
 
 namespace SB.Feature.BackupReceive
@@ -30,10 +31,11 @@ namespace SB.Feature.BackupReceive
         /// </summary>
         [HttpPost]
         [AllowAnonymous]
+        [AllowMultipart("客户端备份上传：备份 zip 是唯一的二进制载体，只能 multipart/form-data")]
         [Route("/api/BackupReceive/Upload")]
         [RequestSizeLimit(2L * 1024 * 1024 * 1024)] // 2 GB 单文件上限
         [RequestFormLimits(MultipartBodyLengthLimit = 2L * 1024 * 1024 * 1024)]
-        public async Task<Result> Upload(
+        public async Task<UploadedBackupDto> Upload(
             IFormFile file,
             [FromForm] string productEn,
             [FromForm] string productCn,
@@ -60,7 +62,7 @@ namespace SB.Feature.BackupReceive
         [HttpGet]
         [Authorize(AuthenticationSchemes = "JwtAdmin")]
         [Route("/admin/BackupReceive/ProductList")]
-        public Result ProductList() => _service.GetProductList();
+        public List<ProductBackupSummaryDto> ProductList() => _service.GetProductList();
 
         /// <summary>
         /// 服务端管理员：单产品的备份记录分页
@@ -68,7 +70,7 @@ namespace SB.Feature.BackupReceive
         [HttpGet]
         [Authorize(AuthenticationSchemes = "JwtAdmin")]
         [Route("/admin/BackupReceive/RecordList")]
-        public Result RecordList(string productEn, int page = 1, int pageSize = 20)
+        public PagedResult<BackupRemoteRecord> RecordList(string productEn, int page = 1, int pageSize = 20)
         {
             if (string.IsNullOrWhiteSpace(productEn))
                 throw ApiException.BusinessRule("productEn 不能为空");
@@ -99,6 +101,16 @@ namespace SB.Feature.BackupReceive
         [HttpPost]
         [Authorize(AuthenticationSchemes = "JwtAdmin")]
         [Route("/admin/BackupReceive/Delete")]
-        public Result Delete([FromForm] int id) => _service.DeleteByAdmin(id);
+        public void Delete([FromBody] DeleteBackupRequest request) => _service.DeleteByAdmin(request.Id);
+    }
+
+    /// <summary>
+    /// 删除备份请求体（原 <c>[FromForm] int id</c>；框架业务接口统一 JSON，
+    /// 见 docs/API_REDESIGN_PLAN.md §1.3）。
+    /// </summary>
+    public sealed class DeleteBackupRequest
+    {
+        /// <summary>要删除的备份记录 Id</summary>
+        public int Id { get; set; }
     }
 }

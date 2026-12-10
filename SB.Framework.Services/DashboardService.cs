@@ -17,7 +17,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 获取仪表盘概览数据
         /// </summary>
-        public virtual Result GetOverview()
+        public virtual object GetOverview()
         {
             var today = AppTime.Today;
             var yesterday = today.AddDays(-1);
@@ -47,13 +47,23 @@ namespace SB.Framework.Services
             // 封禁会员
             var bannedCount = _fsql.Select<Member>().Where(m => m.Status == UserStatus.Banned).Count();
 
-            return Void;
+            return new
+            {
+                totalMembers,
+                todayNewMembers,
+                yesterdayNewMembers,
+                todayLogins,
+                yesterdayLogins,
+                verifiedCount,
+                pendingReviewCount,
+                bannedCount,
+            };
         }
 
         /// <summary>
         /// 获取最近N天的会员注册趋势
         /// </summary>
-        public virtual Result GetMemberTrend(int days = 30)
+        public virtual object GetMemberTrend(int days = 30)
         {
             if (days < 1) days = 30;
             if (days > 365) days = 365;
@@ -76,13 +86,13 @@ namespace SB.Framework.Services
                 values.Add(grouped.ContainsKey(d.Date) ? grouped[d.Date] : 0);
             }
 
-            return Void;
+            return new { labels, values };
         }
 
         /// <summary>
         /// 获取会员状态分布（饼图用）
         /// </summary>
-        public virtual Result GetMemberDistribution()
+        public virtual object GetMemberDistribution()
         {
             var total = _fsql.Select<Member>().Count();
             var active = _fsql.Select<Member>().Where(m => m.Status == UserStatus.Active).Count();
@@ -93,13 +103,25 @@ namespace SB.Framework.Services
             var verified = _fsql.Select<Member>().Where(m => m.RealNameStatus == RealNameStatus.Verified).Count();
             var rejected = _fsql.Select<Member>().Where(m => m.RealNameStatus == RealNameStatus.Rejected).Count();
 
-            return Void;
+            return new
+            {
+                status = new[] {
+                    new { name = "正常", value = active },
+                    new { name = "封禁", value = banned },
+                },
+                realName = new[] {
+                    new { name = "未认证", value = unverified },
+                    new { name = "审核中", value = reviewing },
+                    new { name = "已认证", value = verified },
+                    new { name = "已拒绝", value = rejected },
+                },
+            };
         }
 
         /// <summary>
         /// 最近登录日志
         /// </summary>
-        public virtual Result GetRecentLogins(int limit = 10)
+        public virtual object GetRecentLogins(int limit = 10)
         {
             var logs = _fsql.Select<LoginLog>()
                 .OrderByDescending(l => l.CreateTime)
@@ -113,13 +135,13 @@ namespace SB.Framework.Services
                     l.CreateTime,
                 });
 
-            return Void;
+            return logs;
         }
 
         /// <summary>
         /// 最近注册的会员
         /// </summary>
-        public virtual Result GetRecentMembers(int limit = 10)
+        public virtual object GetRecentMembers(int limit = 10)
         {
             var members = _fsql.Select<Member>()
                 .OrderByDescending(m => m.CreatedTime)
@@ -135,13 +157,13 @@ namespace SB.Framework.Services
                     m.CreatedTime,
                 });
 
-            return Void;
+            return members;
         }
 
         /// <summary>
         /// 待审核的实名认证
         /// </summary>
-        public virtual Result GetPendingRealNames(int limit = 10)
+        public virtual object GetPendingRealNames(int limit = 10)
         {
             var list = _fsql.Select<MemberRealName>()
                 .Where(r => r.Status == RealNameStatus.Reviewing)
@@ -172,13 +194,13 @@ namespace SB.Framework.Services
                 r.SubmitTime,
             });
 
-            return Void;
+            return data;
         }
 
         /// <summary>
         /// 最近7天每天登录人数趋势
         /// </summary>
-        public virtual Result GetLoginTrend(int days = 7)
+        public virtual object GetLoginTrend(int days = 7)
         {
             if (days < 1) days = 7;
             if (days > 90) days = 90;
@@ -201,7 +223,7 @@ namespace SB.Framework.Services
                 values.Add(grouped.ContainsKey(d.Date) ? grouped[d.Date] : 0);
             }
 
-            return Void;
+            return new { labels, values };
         }
     }
 }

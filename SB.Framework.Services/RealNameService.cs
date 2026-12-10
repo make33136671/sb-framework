@@ -4,6 +4,7 @@ using SB.Framework.Core.Attribute;
 using SB.Framework.Core.Util;
 using SB.Framework.Models;
 using SB.Framework.Core;
+using PagedType = SB.Framework.Models.PagedResult<object>; // 基类有同名方法 PagedResult(...)，避免 CS0119 歧义
 
 namespace SB.Framework.Services
 {
@@ -17,7 +18,7 @@ namespace SB.Framework.Services
             _fsql = fsql;
         }
 
-        public virtual Result GetList(RealNameStatus? status = null, string? keyword = null,
+        public virtual PagedType GetList(RealNameStatus? status = null, string? keyword = null,
             string field = "", string order = "", int page = 1, int pageSize = 20)
         {
             var query = Select;
@@ -38,7 +39,7 @@ namespace SB.Framework.Services
 
             var records = query.Count(out long dataCount).Page(page, pageSize).ToList();
             if (records.Count == 0)
-                return PagedResult<object>.From(new List<object>(), dataCount);
+                return PagedType.From(new List<object>(), dataCount);
 
             var memberIdList = records.Select(r => r.MemberId).Distinct().ToList();
             var memberMap = _fsql.Select<Member>()
@@ -62,10 +63,10 @@ namespace SB.Framework.Services
                 r.ReviewTime,
             }).ToList();
 
-            return PagedResult<object>.From(data, dataCount);
+            return PagedType.From(data, dataCount);
         }
 
-        public virtual Result Approve(int id, int reviewedBy)
+        public virtual void Approve(int id, int reviewedBy)
         {
             var record = Select.Where(c => c.Id == id).First();
             if (record == null)
@@ -82,11 +83,9 @@ namespace SB.Framework.Services
                 .Where(m => m.Id == record.MemberId)
                 .Set(m => m.RealNameStatus, RealNameStatus.Verified)
                 .ExecuteAffrows();
-
-            return Void;
         }
 
-        public virtual Result Reject(int id, int reviewedBy, string? reason = null)
+        public virtual void Reject(int id, int reviewedBy, string? reason = null)
         {
             var record = Select.Where(c => c.Id == id).First();
             if (record == null)
@@ -104,8 +103,6 @@ namespace SB.Framework.Services
                 .Where(m => m.Id == record.MemberId)
                 .Set(m => m.RealNameStatus, RealNameStatus.Rejected)
                 .ExecuteAffrows();
-
-            return Void;
         }
     }
 }

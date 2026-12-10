@@ -1,27 +1,31 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
-using SB.Framework.Services;
-using SB.Framework.Models;
+using SB.Framework.Core.Attribute;
 using SB.Framework.Core.Expand;
-using Microsoft.AspNetCore.Http;
-
+using SB.Framework.Models;
+using SB.Framework.Services;
 
 namespace SB.Framework.WebApi.Controllers;
 
 /// <summary>
-/// 认证与账户管理
+/// 认证与账户管理（管理面 <c>/admin/auth/*</c>）。
+///
+/// 接口形态（docs/API_REDESIGN_PLAN.md §1.3）：<b>业务接口一律 JSON 请求体</b>
+/// （<c>[FromBody]</c> + 类型化请求 DTO），只有文件上传走 <c>multipart/form-data</c> 并标 <c>[AllowMultipart]</c>。
+/// 成功直接返回数据（无信封），失败由全局中间件映射成 ProblemDetails。
 /// </summary>
 [ApiController,
-    Authorize(AuthenticationSchemes = "JwtAdmin"),
-    Route("[controller]/[action]")]
+    Authorize(AuthenticationSchemes = AuthSchemes.JwtAdmin)]
 public class AuthController : Controller
 {
     private readonly ILogger<AuthController> _logger;
     public IHttpContextAccessor _httpContextAccessor;
     public AdminService _adminService;
     public FileUploadService _fileUploadService;
-    public AuthController(ILogger<AuthController> logger, IHttpContextAccessor httpContextAccessor, AdminService adminService, FileUploadService fileUploadService)
+
+    public AuthController(ILogger<AuthController> logger, IHttpContextAccessor httpContextAccessor,
+        AdminService adminService, FileUploadService fileUploadService)
     {
         _logger = logger;
         _httpContextAccessor = httpContextAccessor;
@@ -29,63 +33,68 @@ public class AuthController : Controller
         _fileUploadService = fileUploadService;
     }
 
-
     #region 身份认证
-    /// <summary>
-    /// 登录管理系统
-    /// </summary>
-    /// <param name="yonghuming">用户名</param>
-    /// <param name="mima">密码</param>
-    /// 取消身份验证过滤
-    [HttpPost(Name = "Login"), AllowAnonymous, EnableRateLimiting("login")]
-    public async Task<Result> Login([FromForm] string username, [FromForm] string password, [FromForm] string totpCode) => await _adminService.LoginAsync(username, password, totpCode);
 
+    /// <summary>
+    /// 登录管理系统。请求体：<c>{ "username": "...", "password": "...", "totpCode": "..." }</c>
+    /// </summary>
+    [HttpPost(Name = "Login"), AllowAnonymous, EnableRateLimiting("login")]
+    public async Task<object> Login([FromBody] LoginRequest request)
+        => await _adminService.LoginAsync(request.Username, request.Password, request.TotpCode);
 
     /// <summary>
     /// 获取当前登录的管理员信息
     /// </summary>
     [HttpGet(Name = "GetInfo")]
-    public async Task<Result> GetInfo() => await _adminService.GetInfoAsync();
+    public async Task<object> GetInfo() => await _adminService.GetInfoAsync();
 
     /// <summary>
-    /// 退出管理系统
+    /// 退出管理系统（无响应体：HTTP 204）
     /// </summary>
     [HttpPost, AllowAnonymous]
-    public IActionResult Logout()
-    {
-        return Content("2");
-    }
+    public IActionResult Logout() => NoContent();
 
     /// <summary>
     /// 修改密码
     /// </summary>
-    /// <param name="oldPassword">旧密码</param>
-    /// <param name="newPassword">新密码</param>
     [HttpPost]
-    public Result ChangePassword([FromForm] string oldPassword, [FromForm] string newPassword) => _adminService.ChangePassword(oldPassword, newPassword);
+    public IActionResult ChangePassword([FromBody] ChangePasswordRequest request)
+    {
+        _adminService.ChangePassword(request.OldPassword, request.NewPassword);
+        return NoContent();
+    }
 
     /// <summary>
     /// 修改头像
     /// </summary>
-    /// <param name="avatar">新头像URL</param>
     [HttpPost]
-    public async Task<Result> ChangeAvatar([FromForm] string avatar) => await _adminService.ChangeAvatarAsync(avatar);
+    public async Task<IActionResult> ChangeAvatar([FromBody] ChangeAvatarRequest request)
+    {
+        await _adminService.ChangeAvatarAsync(request.Avatar);
+        return NoContent();
+    }
 
     /// <summary>
     /// 修改个人资料
     /// </summary>
     [HttpPost]
-    public async Task<Result> UpdateProfile([FromForm] string name, [FromForm] string nickname) => await _adminService.UpdateProfileAsync(name, nickname);
+    public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequest request)
+    {
+        await _adminService.UpdateProfileAsync(request.Name, request.Nickname);
+        return NoContent();
+    }
+
     #endregion
 
     #region 文件上传
 
     /// <summary>
-    /// 上传文件
+    /// 上传文件（multipart/form-data，字段名固定 <c>file</c>）。
     /// </summary>
     [HttpPost]
     [AllowAnonymous]
-    public Result Upload(IFormFile file) => _fileUploadService.Upload(file);
+    [AllowMultipart("头像/图片类上传，唯一允许的 multipart 入口")]
+    public object Upload([FromForm] IFormFile file) => _fileUploadService.Upload(file);
 
     #endregion
 
@@ -95,27 +104,83 @@ public class AuthController : Controller
     /// 获取绑定谷歌验证器信息
     /// </summary>
     [HttpGet]
-    public Result GetGoogleCodeInfo() => _adminService.GetGoogleCodeInfo();
+    public object GetGoogleCodeInfo() => _adminService.GetGoogleCodeInfo();
 
     /// <summary>
     /// 获取验证器二维码
     /// </summary>
     [HttpGet]
-    public Result GetGoogleCodeQR() => _adminService.GetGoogleCodeQR();
+    public object GetGoogleCodeQR() => _adminService.GetGoogleCodeQR();
 
     /// <summary>
     /// 绑定验证器
     /// </summary>
     [HttpPost]
-    public Result PostBindGoogleCode([FromForm] string code, [FromForm] string password) => _adminService.BindGoogleCode(code, password);
+    public IActionResult PostBindGoogleCode([FromBody] BindGoogleCodeRequest request)
+    {
+        _adminService.BindGoogleCode(request.Code, request.Password);
+        return NoContent();
+    }
 
     /// <summary>
     /// 解绑谷歌验证器
     /// </summary>
     [HttpPost]
-    public Result UnbindGoogleCode([FromForm] string totpCode, [FromForm] string password) => _adminService.UnbindGoogleCode(totpCode, password);
+    public IActionResult UnbindGoogleCode([FromBody] UnbindGoogleCodeRequest request)
+    {
+        _adminService.UnbindGoogleCode(request.TotpCode, request.Password);
+        return NoContent();
+    }
 
     #endregion
 
-}
+    #region 请求 DTO
 
+    /// <summary>登录请求体</summary>
+    public sealed record LoginRequest
+    {
+        /// <summary>用户名</summary>
+        public string Username { get; set; } = "";
+        /// <summary>密码</summary>
+        public string Password { get; set; } = "";
+        /// <summary>谷歌验证码（未绑定验证器时传空串）</summary>
+        public string TotpCode { get; set; } = "";
+    }
+
+    /// <summary>修改密码请求体</summary>
+    public sealed record ChangePasswordRequest
+    {
+        public string OldPassword { get; set; } = "";
+        public string NewPassword { get; set; } = "";
+    }
+
+    /// <summary>修改头像请求体</summary>
+    public sealed record ChangeAvatarRequest
+    {
+        /// <summary>新头像 URL</summary>
+        public string Avatar { get; set; } = "";
+    }
+
+    /// <summary>修改个人资料请求体</summary>
+    public sealed record UpdateProfileRequest
+    {
+        public string Name { get; set; } = "";
+        public string Nickname { get; set; } = "";
+    }
+
+    /// <summary>绑定验证器请求体</summary>
+    public sealed record BindGoogleCodeRequest
+    {
+        public string Code { get; set; } = "";
+        public string Password { get; set; } = "";
+    }
+
+    /// <summary>解绑验证器请求体</summary>
+    public sealed record UnbindGoogleCodeRequest
+    {
+        public string TotpCode { get; set; } = "";
+        public string Password { get; set; } = "";
+    }
+
+    #endregion
+}

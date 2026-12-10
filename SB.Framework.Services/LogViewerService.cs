@@ -10,19 +10,19 @@ namespace SB.Framework.Services
     [AutoDependencyInjection]
     public class LogViewerService : IModuleInitializer
     {
-    /// <summary>
-    /// 以共享读写方式读取日志文件 —— 当前活跃日志正被 Serilog 独占写入,
-    /// File.ReadAllLines 默认请求独占会抛 IOException(文件被另一进程使用)。
-    /// </summary>
-    private static string[] ReadAllLinesShared(string path)
-    {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        using var reader = new StreamReader(stream);
-        var lines = new List<string>();
-        while (reader.ReadLine() is { } line)
-            lines.Add(line);
-        return lines.ToArray();
-    }
+        /// <summary>
+        /// 以共享读写方式读取日志文件 —— 当前活跃日志正被 Serilog 独占写入,
+        /// File.ReadAllLines 默认请求独占会抛 IOException(文件被另一进程使用)。
+        /// </summary>
+        private static string[] ReadAllLinesShared(string path)
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(stream);
+            var lines = new List<string>();
+            while (reader.ReadLine() is { } line)
+                lines.Add(line);
+            return lines.ToArray();
+        }
 
         #region IModuleInitializer
 
@@ -58,10 +58,10 @@ namespace SB.Framework.Services
         /// <summary>
         /// 获取日志文件列表（含当前日志和归档子目录）
         /// </summary>
-        public Result GetFiles()
+        public object GetFiles()
         {
             if (!Directory.Exists(_logsPath))
-                return Void;
+                return new { current = Array.Empty<object>(), archives = Array.Empty<object>() };
 
             // 当前日志(顶层 *.ndjson 优先,兼容期间也列 *.txt)
             var current = LogFilePatterns
@@ -98,7 +98,7 @@ namespace SB.Framework.Services
                 })
                 .ToList();
 
-            return Void;
+            return new { current, archives };
         }
 
         /// <summary>
@@ -196,7 +196,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 读取日志文件内容（支持尾部读取，可指定归档子目录）
         /// </summary>
-        public Result ReadFile(string fileName, int tail = 500, string? archive = null)
+        public object ReadFile(string fileName, int tail = 500, string? archive = null)
         {
             var filePath = ResolveFilePath(fileName, archive);
             if (filePath == null)
@@ -210,7 +210,14 @@ namespace SB.Framework.Services
                 ? allLines.Skip(totalLines - tail).ToArray()
                 : allLines;
 
-            return Void;
+            return new
+            {
+                fileName,
+                archive,
+                totalLines,
+                returnedLines = lines.Length,
+                content = string.Join("\n", lines),
+            };
         }
 
         /// <summary>

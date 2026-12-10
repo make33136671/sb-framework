@@ -41,7 +41,7 @@ namespace SB.Framework.Services
         /// 重新安装时可直接导入预填。
         /// 管理员密码为不可逆散列存储无法导出，admin 段仅返回空占位（导入后需重新设置密码）。
         /// </summary>
-        public Result ExportInstalledConfig()
+        public object ExportInstalledConfig()
         {
             if (!IsInstalled())
                 throw ApiException.BusinessRule("系统尚未安装，无需导出");
@@ -90,7 +90,7 @@ namespace SB.Framework.Services
                 },
                 admin = new { username = "", displayName = "", password = "" },
             };
-            return Void;
+            return config;
         }
 
         /// <summary>
@@ -98,7 +98,7 @@ namespace SB.Framework.Services
         /// Docker 模式：检测 DOTNET_RUNNING_IN_CONTAINER，返回容器内固定路径和 PostgreSQL 默认值
         /// 传统模式：取 API 的 ContentRoot 最后一段（如 sb_test_api），去掉 _api 后缀拼装同级路径
         /// </summary>
-        public Result GetDeployHints()
+        public object GetDeployHints()
         {
             var apiPath = _env.ContentRootPath?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) ?? "";
 
@@ -145,7 +145,29 @@ namespace SB.Framework.Services
                 var redisPassword = Environment.GetEnvironmentVariable("REDIS_PASSWORD") ?? "";
                 var redisInstance = Environment.GetEnvironmentVariable("REDIS_INSTANCE_NAME") ?? "";
 
-                return Void;
+                return new
+                {
+                    isDocker = true,
+                    apiPath,
+                    adminPath = dockerAdminPath,
+                    h5Path = dockerUserPath,
+                    database = !string.IsNullOrEmpty(pgPassword) ? new
+                    {
+                        dbType = "PostgreSql",
+                        server = "127.0.0.1",
+                        port = "5432",
+                        database = pgDb,
+                        user = "postgres",
+                        password = pgPassword
+                    } : null,
+                    redis = new
+                    {
+                        host = redisHost,
+                        port = redisPort,
+                        password = redisPassword,
+                        instanceName = redisInstance
+                    }
+                };
             }
 
             // 传统部署：从 ContentRootPath 推断同级 *_admin / *_h5
@@ -158,13 +180,13 @@ namespace SB.Framework.Services
                 adminPath = Path.Combine(parentDir, prefix + "_admin");
                 h5Path = Path.Combine(parentDir, prefix + "_h5");
             }
-            return Void;
+            return new { isDocker = false, apiPath, adminPath, h5Path };
         }
 
         /// <summary>
         /// 测试数据库连接
         /// </summary>
-        public Result TestDatabaseConnection(DatabaseConfigDto config)
+        public object TestDatabaseConnection(DatabaseConfigDto config)
         {
             IFreeSql? fsql = null;
             try
@@ -196,7 +218,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 数据库不存在时：连接服务器检测是否有建库权限
         /// </summary>
-        private Result? TryCreateDatabase(DatabaseConfigDto config)
+        private object? TryCreateDatabase(DatabaseConfigDto config)
         {
             IFreeSql? serverFsql = null;
             try
@@ -249,7 +271,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 测试 Redis 连接
         /// </summary>
-        public Result TestRedisConnection(RedisConfigDto config)
+        public void TestRedisConnection(RedisConfigDto config)
         {
             try
             {
@@ -257,7 +279,6 @@ namespace SB.Framework.Services
                 var db = redis.GetDatabase();
                 db.Ping();
                 redis.Close();
-                return Void;
             }
             catch (Exception ex)
             {
@@ -276,7 +297,7 @@ namespace SB.Framework.Services
         /// 纯内存渲染，不落盘：用户接受后前端把 logoBase64 随 Install 提交，由安装流程持久化
         /// （FaviconGenerator 生成 favicon 集 + logo.png）；若留空则由 BrandIconGenerator 生成全套。
         /// </summary>
-        public Result GenerateLogo(SetupGenerateLogoRequest request)
+        public object GenerateLogo(SetupGenerateLogoRequest request)
         {
             if (IsInstalled())
                 throw ApiException.BusinessRule("系统已安装，无需再生成");
@@ -323,7 +344,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 执行完整安装
         /// </summary>
-        public Result Install(SetupRequest request)
+        public object Install(SetupRequest request)
         {
             if (IsInstalled())
                 throw ApiException.BusinessRule("系统已安装，请勿重复安装");
@@ -348,7 +369,7 @@ namespace SB.Framework.Services
             }
         }
 
-        private Result DoInstall(SetupRequest request)
+        private object DoInstall(SetupRequest request)
         {
             // 1. 验证参数
             if (request.Database == null)

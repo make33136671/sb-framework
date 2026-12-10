@@ -27,7 +27,7 @@ namespace SB.Framework.Services
             _cacheService = cacheService;
         }
 
-        public virtual Result GetMenuIdsByRoleId(int roleId)
+        public virtual List<int> GetMenuIdsByRoleId(int roleId)
         {
             var menuIds = Select
                 .Where(jm => jm.RoleId == roleId)
@@ -36,7 +36,7 @@ namespace SB.Framework.Services
             return menuIds;
         }
 
-        public virtual Result SetMenusForRole(int roleId, List<int> menuIds)
+        public virtual void SetMenusForRole(int roleId, List<int> menuIds)
         {
             var role = _fsql.Select<AdminRole>()
                 .Where(j => j.Id == roleId)
@@ -72,8 +72,6 @@ namespace SB.Framework.Services
                 // 清除所有管理员的菜单权限缓存
                 _cacheService.RemoveByPrefix(CACHE_KEY_ADMIN_MENU_PREFIX);
                 _logger.LogInformation($"菜单权限缓存已清除 (角色菜单批量设置: RoleId={roleId}, MenuCount={menuIds?.Count ?? 0})");
-
-                return Void;
             }
             catch (Exception ex)
             {
@@ -82,7 +80,7 @@ namespace SB.Framework.Services
             }
         }
 
-        public virtual Result AddMenuToRole(int roleId, int menuId)
+        public virtual AdminRoleMenu AddMenuToRole(int roleId, int menuId)
         {
             var exists = Select
                 .Where(jm => jm.RoleId == roleId && jm.MenuId == menuId)
@@ -108,7 +106,7 @@ namespace SB.Framework.Services
             return roleMenu;
         }
 
-        public virtual Result RemoveMenuFromRole(int roleId, int menuId)
+        public virtual void RemoveMenuFromRole(int roleId, int menuId)
         {
             int count = Delete(jm => jm.RoleId == roleId && jm.MenuId == menuId);
 
@@ -120,11 +118,9 @@ namespace SB.Framework.Services
             // 清除所有管理员的菜单权限缓存
             _cacheService.RemoveByPrefix(CACHE_KEY_ADMIN_MENU_PREFIX);
             _logger.LogInformation($"菜单权限缓存已清除 (角色菜单单个移除: RoleId={roleId}, MenuId={menuId})");
-
-            return Void;
         }
 
-        public virtual Result GetRolesByMenuId(int menuId)
+        public virtual List<AdminRole> GetRolesByMenuId(int menuId)
         {
             var roleIds = Select
                 .Where(jm => jm.MenuId == menuId)
@@ -137,7 +133,7 @@ namespace SB.Framework.Services
             return roles;
         }
 
-        public virtual Result CopyMenuPermissions(int fromRoleId, int toRoleId)
+        public virtual void CopyMenuPermissions(int fromRoleId, int toRoleId)
         {
             if (fromRoleId == toRoleId)
             {
@@ -153,10 +149,10 @@ namespace SB.Framework.Services
                 throw ApiException.BusinessRule("源角色没有任何菜单权限");
             }
 
-            return SetMenusForRole(toRoleId, menuIds);
+            SetMenusForRole(toRoleId, menuIds);
         }
 
-        public virtual Result GetRoleMenusWithDetail(int roleId)
+        public virtual List<Menu> GetRoleMenusWithDetail(int roleId)
         {
             // 优化: 使用服务器端投影替代客户端投影
             // 原始: .ToList().Select(jm => jm.Menu).ToList() <- 客户端投影 (低效)

@@ -195,10 +195,17 @@ public static class SbFrameworkExtensions
         builder.Services.Configure<FormOptions>(o =>
             o.MultipartBodyLengthLimit = 500L * 1024 * 1024);
 
+        // 约定式路由与运行时守卫所需的程序集集合（框架 WebApi + 全部 feature）
+        var conventionAssemblies = new List<System.Reflection.Assembly> { typeof(SbFrameworkExtensions).Assembly };
+        conventionAssemblies.AddRange(catalog.FeatureAssemblies);
+
         var mvc = builder.Services.AddControllersWithViews(options =>
         {
             options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
-            options.Conventions.Add(new AdminRoutePrefixConvention());
+            // RESTful 路由分层：/admin（管理面，JwtAdmin） vs /api（用户面，JwtApp）。
+            // 取代旧的 AdminRoutePrefixConvention：路径由「控制器名+动作名」机械推导成小写，
+            // 显式绝对路由的控制器保持原样（docs/API_REDESIGN_PLAN.md §1 / §3）。
+            options.Conventions.Add(new RestfulRouteConvention(conventionAssemblies));
             var excludeControllers = configuration.GetSection("ExcludeControllers").Get<string[]>();
             if (excludeControllers?.Length > 0)
                 options.Conventions.Add(new ControllerExclusionConvention(excludeControllers));
@@ -207,6 +214,9 @@ public static class SbFrameworkExtensions
             x.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
             x.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
         });
+        // Content-Type 守卫：契约不符直接 415 + ProblemDetails，而不是把参数绑成 null
+        // 让业务层误报「账号密码错误」（docs/API_REDESIGN_PLAN.md §6 第 3 条）
+        mvc.AddContentTypeGuard();
 
         // 注册框架自身 WebApi 程序集中的控制器（SetupController / ManagerController 等）
         // AddControllersWithViews 默认只扫描入口程序集，必须显式添加框架程序集
@@ -262,6 +272,14 @@ public static class SbFrameworkExtensions
         app.UseStaticFiles();
         app.UseMiddleware<SetupMiddleware>();
         app.UseRouting();
+        // 开发万能 Key（X-Dev-Key → 超管身份）。默认关闭：配置为空或 Production 环境时完全无效。
+        // 必须在认证/授权之前注入身份，且旁路限流（见 UseRateLimiter 下的条件）。
+        app.UseMiddleware<DevAccessKeyMiddleware>();
+        if (DevAccessKeyMiddleware.IsEnabled(app.Environment))
+        {
+            Log.Logger.Warning("开发万能 Key 已启用（X-Dev-Key），严禁用于生产环境！");
+        }
+
         // API Key 全局身份中间件：有效 sk_ key → 设 context.User 为归属账号的 JwtAdmin 身份，
         // 使 /agent/* 和 /admin/* 接口用同一 Bearer Token 统一访问。
         // 功能包未加载时内部无副作用，故无条件挂载。

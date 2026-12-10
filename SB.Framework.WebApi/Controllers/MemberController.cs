@@ -15,40 +15,79 @@ namespace SB.Framework.WebApi.Controllers
             _service = service;
         }
 
+        /// <summary>
+        /// 会员分页列表
+        /// </summary>
         [HttpGet]
-        public Result List(int? id = null, string? keyword = null, UserStatus? status = null,
+        public PagedResult<object> List(int? id = null, string? keyword = null, UserStatus? status = null,
             string field = "", string order = "", int page = 1, int pageSize = 20)
         {
             return _service.GetList(id, keyword, status, field, order, page, pageSize);
         }
 
+        /// <summary>
+        /// 会员详情
+        /// </summary>
         [HttpGet]
-        public Result Detail(int id) => _service.Detail(id);
+        public Member Detail(int id) => _service.Detail(id);
 
+        /// <summary>
+        /// 新增会员，返回新建的会员实体
+        /// </summary>
         [HttpPost]
-        public Result Add([FromForm] Member member) => _service.Create(member);
+        public Member Add([FromBody] Member member) => _service.Create(member);
 
+        /// <summary>
+        /// 编辑会员（纯命令，无响应体）
+        /// </summary>
         [HttpPost]
-        public Result Edit([FromForm] Member member) => _service.Edit(member);
+        public void Edit([FromBody] Member member) => _service.Edit(member);
 
+        /// <summary>
+        /// 删除会员（纯命令，无响应体）
+        /// </summary>
         [HttpPost]
-        public Result Del([FromForm] int id) => _service.Del(id);
+        public void Del([FromQuery] int id) => _service.Del(id);
 
+        /// <summary>
+        /// 重置会员密码（纯命令，无响应体）
+        /// </summary>
         [HttpPost]
-        public Result ResetPassword([FromForm] int id, [FromForm] string newPassword)
-            => _service.ResetPassword(id, newPassword);
+        public void ResetPassword([FromBody] ResetPasswordRequest request)
+            => _service.ResetPassword(request.Id, request.NewPassword);
 
+        /// <summary>
+        /// 会员下拉搜索
+        /// </summary>
         [HttpGet]
-        public Result Search(string? keyword = null, int limit = 20)
+        public List<object> Search(string? keyword = null, int limit = 20)
             => _service.Search(keyword, limit);
 
+        /// <summary>
+        /// 推荐关系树
+        /// </summary>
         [HttpGet]
-        public Result ReferralTree(int memberId) => _service.GetReferralTree(memberId);
+        public object ReferralTree(int memberId) => _service.GetReferralTree(memberId);
 
+        /// <summary>
+        /// 会员树（指定会员及其全部后代）
+        /// </summary>
         [HttpGet]
-        public Result MemberTree(int memberId) => _service.GetMemberTree(memberId);
+        public object MemberTree(int memberId) => _service.GetMemberTree(memberId);
 
+        /// <summary>
+        /// 直接下级
+        /// </summary>
         [HttpGet]
-        public Result Children(int? parentId) => _service.GetChildren(parentId);
+        public object Children(int? parentId) => _service.GetChildren(parentId);
+
+        /// <summary>重置会员密码请求体</summary>
+        public sealed record ResetPasswordRequest
+        {
+            /// <summary>会员 Id</summary>
+            public int Id { get; set; } = default;
+            /// <summary>新密码</summary>
+            public string NewPassword { get; set; } = "";
+        }
     }
 }

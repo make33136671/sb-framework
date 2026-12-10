@@ -26,9 +26,11 @@ public sealed class ApiKeyMiddleware
     /// <summary>框架硬编码基线（防提权）</summary>
     private static readonly DenyRule[] BaselineDenies =
     {
+        // 路径已随 RESTful 路由约定改为全小写（controller 名小写）
         new("/admin/accesstoken/", "ApiKeyOnly"),
         new("/admin/manager/",     "ApiKeyOnly"),
         new("/admin/menu/",        "All"),
+        new("/admin/session/",     "ApiKeyOnly"),
     };
 
     public ApiKeyMiddleware(RequestDelegate next, ILogger<ApiKeyMiddleware> logger)
@@ -71,9 +73,23 @@ public sealed class ApiKeyMiddleware
             context.User = new System.Security.Claims.ClaimsPrincipal();
 
             context.Response.StatusCode = 403;
-            context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync(
-                JsonSerializer.Serialize(new { code = -1, message = "ApiKey 无权访问此接口" }));
+            context.Response.ContentType = "application/problem+json; charset=utf-8";
+            var problem = new SB.Framework.Models.ProblemDetails
+            {
+                Type = SB.Framework.Models.ProblemDetails.DefaultTypeFor(403),
+                Title = SB.Framework.Models.ProblemDetails.DefaultTitleFor(403),
+                Status = 403,
+                Detail = "ApiKey 无权访问此接口",
+                Code = SB.Framework.Models.ApiCodes.Forbidden,
+                TraceId = context.TraceIdentifier,
+                Instance = context.Request.Path.Value,
+            };
+            await context.Response.WriteAsync(JsonSerializer.Serialize(problem, new JsonSerializerOptions
+            {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+                DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+            }));
             return;
         }
 

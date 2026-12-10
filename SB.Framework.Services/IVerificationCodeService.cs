@@ -7,8 +7,11 @@ namespace SB.Framework.Services
     /// </summary>
     public interface IVerificationCodeService
     {
-        Task<Result> SendVerificationCodeAsync(string email, VerificationCodeType type);
-        Task<Result> VerifyCodeAsync(string email, string code, VerificationCodeType type);
+        /// <summary>发送验证码；限流或发送失败抛 <see cref="ApiException"/></summary>
+        Task SendVerificationCodeAsync(string email, VerificationCodeType type);
+
+        /// <summary>校验验证码；不匹配/过期抛 <see cref="ApiException"/></summary>
+        Task VerifyCodeAsync(string email, string code, VerificationCodeType type);
         Task CleanExpiredCodesAsync();
     }
 }

@@ -56,7 +56,7 @@ namespace SB.Framework.Services
         public string HistoryDir => Path.Combine(_env.ContentRootPath, "appsettings-history");
 
         /// <summary>读当前 appsettings.json 原文 + 解析后的 JsonNode。</summary>
-        public Result Get()
+        public object Get()
         {
             if (!File.Exists(AppSettingsPath))
                 throw ApiException.BusinessRule($"配置文件不存在: {AppSettingsPath}");
@@ -72,7 +72,14 @@ namespace SB.Framework.Services
                 }
 
                 var info = new FileInfo(AppSettingsPath);
-                return Void;
+                return new
+                {
+                    path = AppSettingsPath,
+                    rawText = text,
+                    parsed,
+                    size = info.Length,
+                    lastModified = info.LastWriteTime,
+                };
             }
             catch (Exception ex)
             {
@@ -85,7 +92,7 @@ namespace SB.Framework.Services
         /// 保存新的 appsettings.json 内容。
         /// 流程：① 校验 JSON 格式 ② 当前文件存 .bak ③ 写入新内容 ④ 清理超量 .bak。
         /// </summary>
-        public Result Save(string newJsonText, string? operatorName = null)
+        public object Save(string newJsonText, string? operatorName = null)
         {
             if (string.IsNullOrWhiteSpace(newJsonText))
                 throw ApiException.BusinessRule("配置内容不能为空");
@@ -115,7 +122,12 @@ namespace SB.Framework.Services
                 // 4. 清理超量历史
                 TrimHistory();
 
-                return Void;
+                return new
+                {
+                    path = AppSettingsPath,
+                    size = beautified.Length,
+                    savedAt = SB.Framework.Core.Util.AppTime.Now,
+                };
             }
             catch (Exception ex)
             {
@@ -125,7 +137,7 @@ namespace SB.Framework.Services
         }
 
         /// <summary>Diff 预览：返回当前文件原文 + 新内容（前端做 diff 展示）。</summary>
-        public Result Diff(string newJsonText)
+        public object Diff(string newJsonText)
         {
             if (!File.Exists(AppSettingsPath))
                 throw ApiException.BusinessRule("配置文件不存在");
@@ -145,19 +157,23 @@ namespace SB.Framework.Services
                 throw ApiException.BusinessRule($"新配置 JSON 格式错误: {ex.Message}");
             }
 
-            return Void;
+            return new
+            {
+                oldText,
+                newText = newJsonText,
+            };
         }
 
         /// <summary>历史 .bak 列表（时间倒序）</summary>
-        public Result History()
+        public List<object> History()
         {
             if (!Directory.Exists(HistoryDir))
-                return Void;
+                return new List<object>();
 
             var files = Directory.GetFiles(HistoryDir, "appsettings.*.bak.json")
                 .Select(f => new FileInfo(f))
                 .OrderByDescending(f => f.LastWriteTime)
-                .Select(f => new
+                .Select(f => (object)new
                 {
                     fileName = f.Name,
                     size = f.Length,
@@ -165,11 +181,11 @@ namespace SB.Framework.Services
                 })
                 .ToList();
 
-            return Void;
+            return files;
         }
 
         /// <summary>查看指定 .bak 内容（rollback 前预览）</summary>
-        public Result HistoryContent(string fileName)
+        public object HistoryContent(string fileName)
         {
             if (string.IsNullOrEmpty(fileName) || fileName.Contains(".."))
                 throw ApiException.BusinessRule("非法文件名");
@@ -178,14 +194,14 @@ namespace SB.Framework.Services
             if (!File.Exists(path))
                 throw ApiException.BusinessRule("历史文件不存在");
 
-            return Void;
+            return new { fileName, rawText = File.ReadAllText(path) };
         }
 
         /// <summary>
         /// 回滚到指定 .bak。
         /// 当前 appsettings.json 先存为新 .bak，然后覆盖回 .bak 内容。
         /// </summary>
-        public Result Rollback(string fileName, string? operatorName = null)
+        public object Rollback(string fileName, string? operatorName = null)
         {
             if (string.IsNullOrEmpty(fileName) || fileName.Contains(".."))
                 throw ApiException.BusinessRule("非法文件名");

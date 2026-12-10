@@ -70,7 +70,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 获取已登陆用户信息
         /// </summary>
-        public virtual Result GetUserInfo() => Void;
+        public virtual object GetUserInfo() => GetMemberInfo();
 
 
         #endregion
@@ -80,7 +80,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 获取系统信息
         /// </summary>
-        public virtual Result GetSystemInfo()
+        public virtual object GetSystemInfo()
         {
             int? userId = null;
 

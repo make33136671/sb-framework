@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using SB.Framework.Core.Attribute;
 using SB.Framework.Models;
 using SB.Framework.Core;
+using PagedType = SB.Framework.Models.PagedResult<object>; // 基类有同名方法 PagedResult(...)，避免 CS0119 歧义
 
 namespace SB.Framework.Services
 {
@@ -21,28 +22,28 @@ namespace SB.Framework.Services
         /// <summary>
         /// 获取设置分类列表
         /// </summary>
-        public virtual Result GetList(string key = "", string name = "", string field = "", string order = "", int page = 1, int pageSize = 999)
+        public virtual PagedResult<SystemSettingCategory> GetList(string key = "", string name = "", string field = "", string order = "", int page = 1, int pageSize = 999)
         {
             var query = Select;
             query = query.WhereIf(!string.IsNullOrEmpty(name), c => c.Name == name);
             query = ApplySorting(query, field, order);
-            return PagedResult(query, page, pageSize);
+            return ToPaged(query, page, pageSize);
         }
 
         /// <summary>
         /// 获取设置分类列表
         /// </summary>
-        public virtual Result QuerySystemSettingCategory(string key = "")
+        public virtual PagedType QuerySystemSettingCategory(string key = "")
         {
             var query = Select;
             var data = query.OrderBy(c => c.Id).Count(out long dataCount).ToList();
-            return PagedResult<object>.From(data, dataCount);
+            return PagedType.From(data, dataCount);
         }
 
         /// <summary>
         /// 创建设置分类
         /// </summary>
-        public virtual Result Create(SystemSettingCategory systemSettingCategory)
+        public virtual SystemSettingCategory Create(SystemSettingCategory systemSettingCategory)
         {
             systemSettingCategory = this.Insert(systemSettingCategory);
 
@@ -52,7 +53,7 @@ namespace SB.Framework.Services
         /// <summary>
         /// 更新设置分类
         /// </summary>
-        public virtual Result Edit(SystemSettingCategory systemSettingCategory)
+        public virtual SystemSettingCategory Edit(SystemSettingCategory systemSettingCategory)
         {
             int count = this.UpdateDiy.UpdateColumns(c => new
             {
