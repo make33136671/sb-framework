@@ -33,6 +33,14 @@ namespace SB.Framework.Models
         /// <summary>需要注册的菜单</summary>
         List<MenuDefinition> GetMenus() => new();
 
+        /// <summary>
+        /// 历史上声明过、现已废弃的菜单路径。菜单同步只做 create/update 不删除，
+        /// 从 GetMenus() 移除的声明会在存量库里留下孤儿记录（前端找不到 .vue 时报
+        /// route component is invalid，点进去空白）。把废弃路径登记在这里，
+        /// 同步时会连同角色授权一起物理删除。默认空。
+        /// </summary>
+        string[] GetObsoleteMenuPaths() => Array.Empty<string>();
+
         /// <summary>种子数据（建表后执行，fsql 由安装向导提供）</summary>
         void SeedData(IFreeSql fsql) { }
     }

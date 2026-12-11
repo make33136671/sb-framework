@@ -14,6 +14,11 @@ namespace SB.Feature.AccessToken
 
         public Type[] GetEntityTypes() => new[] { typeof(ApiKey), typeof(ApiKeyAuditLog) };
 
+        // 曾作为独立菜单「令牌审计」声明过，但审计 UI 实际做成了访问令牌页内的抽屉
+        // （views/access-token/index.vue），仓库中从无 /access-token/audit.vue。
+        // 登记为废弃，让同步清掉存量库里的孤儿记录。
+        public string[] GetObsoleteMenuPaths() => new[] { "/system/access-token-audit" };
+
         public List<MenuDefinition> GetMenus() => new()
         {
             // Path 保持不变(菜单同步按 Path 匹配存量记录),只改 ParentPath 把它重新挂到
@@ -27,17 +32,6 @@ namespace SB.Feature.AccessToken
                 Title = "访问令牌",
                 Icon = "lucide:key-round",
                 OrderNo = 30,
-            },
-            new MenuDefinition
-            {
-                Name = "AccessTokenAudit",
-                ParentPath = "/system/devtools",
-                Path = "/system/access-token-audit",
-                Component = "/access-token/audit",
-                Title = "令牌审计",
-                Icon = "lucide:scroll-text",
-                OrderNo = 31,
-                HideInMenu = true,
             },
         };
     }

@@ -106,6 +106,24 @@ public static class DatabaseSeeder
             }
         }
 
+        // 清理模块登记为「已废弃」的菜单：同步只做 create/update，从 GetMenus() 移除的
+        // 声明会在存量库留下孤儿记录，前端找不到对应 .vue 时控制台报
+        // "route component is invalid"、菜单点进去空白。
+        var obsoletePaths = new HashSet<string>(modules.SelectMany(m => m.GetObsoleteMenuPaths()), StringComparer.OrdinalIgnoreCase);
+        if (obsoletePaths.Count > 0)
+        {
+            var obsoleteMenus = fsql.Select<Menu>().DisableGlobalFilter()
+                .Where(m => obsoletePaths.Contains(m.Path)).ToList();
+            if (obsoleteMenus.Count > 0)
+            {
+                var obsoleteIds = obsoleteMenus.Select(m => m.Id).ToList();
+                fsql.Delete<AdminRoleMenu>().Where(rm => obsoleteIds.Contains(rm.MenuId)).ExecuteAffrows();
+                fsql.Delete<Menu>().Where(m => obsoleteIds.Contains(m.Id)).ExecuteAffrows();
+                Log.Information("菜单同步: 清理 {Count} 条废弃菜单 ({Titles})",
+                    obsoleteMenus.Count, string.Join(", ", obsoleteMenus.Select(m => m.Title)));
+            }
+        }
+
         if (allMenuDefs.Count == 0) return (0, 0);
 
         var existingMenus = fsql.Select<Menu>().DisableGlobalFilter().ToList();
