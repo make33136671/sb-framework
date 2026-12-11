@@ -58,6 +58,14 @@ namespace SB.Framework.WebApi.Controllers
             => _service.ResetPassword(request.Id, request.NewPassword);
 
         /// <summary>
+        /// 设置会员状态（封禁 / 解封，纯命令，无响应体）。
+        /// status: 0=正常(解封) / 1=封禁。封禁会递增 TokenVersion，使其已登录 token 立即失效。
+        /// </summary>
+        [HttpPost("setstatus")]
+        public void SetStatus([FromBody] SetStatusRequest request)
+            => _service.SetStatus(request.Id, request.Status);
+
+        /// <summary>
         /// 会员下拉搜索
         /// </summary>
         [HttpGet("search")]
@@ -89,6 +97,15 @@ namespace SB.Framework.WebApi.Controllers
             public int Id { get; set; } = default;
             /// <summary>新密码</summary>
             public string NewPassword { get; set; } = "";
+        }
+
+        /// <summary>设置会员状态请求体</summary>
+        public sealed record SetStatusRequest
+        {
+            /// <summary>会员 Id</summary>
+            public int Id { get; set; } = default;
+            /// <summary>目标状态：0=正常（解封）/ 1=封禁</summary>
+            public UserStatus Status { get; set; } = UserStatus.Active;
         }
     }
 }
