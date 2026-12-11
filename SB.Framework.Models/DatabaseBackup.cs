@@ -65,30 +65,6 @@ namespace SB.Framework.Models
         /// </summary>
         [Column(Name = "Md5", StringLength = 64, IsNullable = true)]
         public string? Md5 { get; set; }
-
-        /// <summary>
-        /// 云端上传状态：null=未上传 / "success" / "failed"
-        /// </summary>
-        [Column(Name = "RemoteUploadStatus", StringLength = 16, IsNullable = true)]
-        public string? RemoteUploadStatus { get; set; }
-
-        /// <summary>
-        /// 云端上传成功时间 (UTC)
-        /// </summary>
-        [Column(Name = "RemoteUploadTime", IsNullable = true)]
-        public DateTime? RemoteUploadTime { get; set; }
-
-        /// <summary>
-        /// 云端上传失败原因
-        /// </summary>
-        [Column(Name = "RemoteUploadError", StringLength = -2, IsNullable = true)]
-        public string? RemoteUploadError { get; set; }
-
-        /// <summary>
-        /// 实际上传到的远程 URL (审计 + 多服务端切换时区分)
-        /// </summary>
-        [Column(Name = "RemoteUploadUrl", StringLength = 500, IsNullable = true)]
-        public string? RemoteUploadUrl { get; set; }
     }
 }
 

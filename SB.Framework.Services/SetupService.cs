@@ -86,7 +86,6 @@ namespace SB.Framework.Services
                     corsAllowAll,
                     corsOrigins,
                     passwordStorageMode = _configuration["PasswordConfig:StorageMode"] ?? "Encrypted",
-                    cloudServerUrl = _configuration["CloudConfig:ServerUrl"] ?? "",
                 },
                 admin = new { username = "", displayName = "", password = "" },
             };
@@ -824,16 +823,6 @@ namespace SB.Framework.Services
                 redisObj["InstanceName"] = cachePrefix;
             }
 
-            // 写入 CloudConfig.ServerUrl（云端中心地址；备份等云端功能共用，只配置一次）
-            // 缺 scheme 时自动补 https://，避免后续 HttpClient.PostAsync 因 relative URI 抛 BaseAddress 异常
-            var cloudUrl = request.CloudServerUrl?.Trim().TrimEnd('/') ?? "";
-            if (!string.IsNullOrEmpty(cloudUrl)
-                && !cloudUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-                && !cloudUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            {
-                cloudUrl = "https://" + cloudUrl;
-            }
-            jObj["CloudConfig"] = JsonSerializer.SerializeToNode(new { ServerUrl = cloudUrl });
 
             // 更新时区
             if (!string.IsNullOrEmpty(request.TimeZone))

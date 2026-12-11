@@ -25,17 +25,15 @@ namespace SB.Framework.Services
         #endregion
 
         private readonly IFreeSql _fsql;
-        private readonly BackupUploader _uploader;
         private readonly IBackupTool _backupTool;
 
         private static readonly string BackupDir =
             Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "storage", "db");
 
-        public DatabaseBackupService(IFreeSql fsql, ILogger<DatabaseBackupService> logger, BackupUploader uploader, IServiceProvider sp)
+        public DatabaseBackupService(IFreeSql fsql, ILogger<DatabaseBackupService> logger, IServiceProvider sp)
             : base(fsql, logger)
         {
             _fsql = fsql;
-            _uploader = uploader;
             // 按 DbConfig.DbType 选 MySqlBackupTool / PostgreSqlBackupTool。tool 无状态,直接 new。
             _backupTool = BackupToolFactory.Create(sp);
         }
@@ -223,8 +221,7 @@ namespace SB.Framework.Services
         /// 完整备份流程（统一入口，定时任务 / Admin 手动 / 访问令牌 API 都调它）：
         ///   1. 业务总开关 backup_auto_enabled 关闭 → 直接返回"已跳过"（不发错误、不做任何 I/O）
         ///   2. CreateBackup 本地 dump + zip + insert
-        ///   3. 启用了云端备份 → UploadLatestAsync 推到 CloudConfig.ServerUrl 并落 RemoteUpload* 字段
-        ///   4. 按 backup_keep_local_count 清理超期本地备份
+        ///   3. 按 backup_keep_local_count 清理超期本地备份
         /// 任意一步业务失败不抛异常（除非 CreateBackup 本身失败），返回 result.Code 给调用方
         /// </summary>
         /// <remarks>
@@ -249,8 +246,6 @@ namespace SB.Framework.Services
             // 直接 await CreateBackupAsync,IBackupTool.DumpAsync 内部已经全部走 async Process API
             // (WaitForExitAsync / ReadToEndAsync),不再有同步阻塞,无需 Task.Run wrapper。
             var result = await CreateBackupAsync(createdBy, null, ct);
-
-            await TryUploadLatestAsync(ct);
             TryCleanupOldBackups();
             return result;
         }
@@ -267,8 +262,6 @@ namespace SB.Framework.Services
         public async Task<object> CreateAndUploadManuallyAsync(string createdBy, CancellationToken ct = default)
         {
             var result = await CreateBackupAsync(createdBy, null, ct);
-
-            await TryUploadLatestAsync(ct);
             TryCleanupOldBackups();
             return result;
         }
@@ -287,45 +280,6 @@ namespace SB.Framework.Services
             {
                 // 设置表临时不可读时不阻断备份：缺省按开启处理，避免因读配置失败而静默不备份
                 return true;
-            }
-        }
-
-        /// <summary>
-        /// 本地最新一条备份按系统设置自动上传到云端（启用 + 配了 URL 才传）
-        /// 上传失败不影响本地备份，写 RemoteUploadStatus=failed 让用户能在 UI 重试
-        /// </summary>
-        public async Task TryUploadLatestAsync(CancellationToken ct = default)
-        {
-            var enabledSetting = _fsql.Select<SystemSetting>()
-                .Where(s => s.Key == "backup_upload_enabled").First();
-            var enabled = enabledSetting?.DataContent != null &&
-                (enabledSetting.DataContent.Equals("true", StringComparison.OrdinalIgnoreCase)
-                 || enabledSetting.DataContent == "1");
-            if (!enabled) return;
-
-            var url = AppGlobal.AppSettings?.GetBackupUploadUrl() ?? "";
-            if (string.IsNullOrWhiteSpace(url)) return;
-
-            var latest = _fsql.Select<DatabaseBackup>().OrderByDescending(c => c.Id).First();
-            if (latest == null) return;
-
-            var (ok, error) = await _uploader.UploadAsync(url, latest, ct);
-            if (ok)
-            {
-                _fsql.Update<DatabaseBackup>()
-                    .Set(c => c.RemoteUploadStatus, "success")
-                    .Set(c => c.RemoteUploadTime, AppTime.UtcNow)
-                    .Set(c => c.RemoteUploadUrl, url)
-                    .Set(c => c.RemoteUploadError, null)
-                    .Where(c => c.Id == latest.Id).ExecuteAffrows();
-            }
-            else
-            {
-                _fsql.Update<DatabaseBackup>()
-                    .Set(c => c.RemoteUploadStatus, "failed")
-                    .Set(c => c.RemoteUploadError, error)
-                    .Set(c => c.RemoteUploadUrl, url)
-                    .Where(c => c.Id == latest.Id).ExecuteAffrows();
             }
         }
 
@@ -431,10 +385,6 @@ namespace SB.Framework.Services
                         rec.CreatedTime,
                         rec.Remark,
                         rec.Md5,
-                        rec.RemoteUploadStatus,
-                        rec.RemoteUploadTime,
-                        rec.RemoteUploadError,
-                        rec.RemoteUploadUrl,
                         source = "both",
                     });
                 }
@@ -452,10 +402,6 @@ namespace SB.Framework.Services
                         rec.CreatedTime,
                         rec.Remark,
                         rec.Md5,
-                        rec.RemoteUploadStatus,
-                        rec.RemoteUploadTime,
-                        rec.RemoteUploadError,
-                        rec.RemoteUploadUrl,
                         source = "db_only",
                     });
                 }
@@ -479,10 +425,6 @@ namespace SB.Framework.Services
                     CreatedTime = ts ?? fi.LastWriteTime,
                     Remark = (string?)null,
                     Md5 = (string?)null,
-                    RemoteUploadStatus = (string?)null,
-                    RemoteUploadTime = (DateTime?)null,
-                    RemoteUploadError = (string?)null,
-                    RemoteUploadUrl = (string?)null,
                     source = "disk_only",
                 });
             }

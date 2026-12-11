@@ -16,13 +16,11 @@ namespace SB.Framework.WebApi.Controllers
     public class DatabaseController : Controller
     {
         private readonly DatabaseBackupService _service;
-        private readonly BackupUploader _uploader;
         private readonly IFreeSql _fsql;
 
-        public DatabaseController(DatabaseBackupService service, BackupUploader uploader, IFreeSql fsql)
+        public DatabaseController(DatabaseBackupService service, IFreeSql fsql)
         {
             _service = service;
-            _uploader = uploader;
             _fsql = fsql;
         }
 
@@ -101,41 +99,6 @@ namespace SB.Framework.WebApi.Controllers
         public Task<object> ApiBackup(CancellationToken ct)
             => _service.CreateAndUploadManuallyAsync(User.Username(), ct);
 
-        /// <summary>
-        /// 手动上传/重试上传 一份本地备份到云端
-        /// 已 success 的会拒绝（避免重复）；CloudConfig 未配也拒绝
-        /// </summary>
-        [HttpPost("uploadtocloud")]
-        public async Task UploadToCloud([FromQuery] int id, CancellationToken ct)
-        {
-            var record = _fsql.Select<DatabaseBackup>().Where(c => c.Id == id).First();
-            if (record == null) throw ApiException.NotFound("备份记录不存在");
-            if (record.RemoteUploadStatus == "success")
-                throw ApiException.BusinessRule("此备份已成功上传过，请勿重复");
-
-            var url = AppGlobal.AppSettings?.GetBackupUploadUrl() ?? "";
-            if (string.IsNullOrWhiteSpace(url))
-                throw ApiException.BusinessRule("未配置云端中心地址 (CloudConfig.ServerUrl)");
-
-            var (ok, error) = await _uploader.UploadAsync(url, record, ct);
-            if (ok)
-            {
-                _fsql.Update<DatabaseBackup>()
-                    .Set(c => c.RemoteUploadStatus, "success")
-                    .Set(c => c.RemoteUploadTime, AppTime.UtcNow)
-                    .Set(c => c.RemoteUploadUrl, url)
-                    .Set(c => c.RemoteUploadError, null)
-                    .Where(c => c.Id == id).ExecuteAffrows();
-                // 恢复：旧实现 Result.Success("上传成功")，成功文案即本端点的响应体
-                return;
-            }
-            _fsql.Update<DatabaseBackup>()
-                .Set(c => c.RemoteUploadStatus, "failed")
-                .Set(c => c.RemoteUploadError, error)
-                .Set(c => c.RemoteUploadUrl, url)
-                .Where(c => c.Id == id).ExecuteAffrows();
-            throw ApiException.BusinessRule($"上传失败: {error}");
-        }
 
         #region 请求 DTO
 

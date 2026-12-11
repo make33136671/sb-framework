@@ -17,7 +17,6 @@
     <ProjectReference Include="..\SB.FlowEngine\SB.FlowEngine.csproj" />
     <!-- 插件包:引包即启用(deps.json → FeatureScanner 自动发现装配) -->
     <ProjectReference Include="..\SB.Feature.AccessToken\SB.Feature.AccessToken.csproj" />
-    <ProjectReference Include="..\SB.Feature.BackupReceive\SB.Feature.BackupReceive.csproj" />
   </ItemGroup>
 
   <ItemGroup>

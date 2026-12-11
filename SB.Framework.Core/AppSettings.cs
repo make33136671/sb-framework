@@ -130,28 +130,6 @@ namespace SB.Framework.Core
         public bool TaskRun { get; set; }
 
         /// <summary>
-        /// 云端中心配置：所有云端服务（数据库备份接收 / 未来其他）共用一个根地址
-        /// 在安装向导里填一次，运行时各功能拼接子路径调用
-        /// </summary>
-        public CloudConfig CloudConfig { get; set; } = new();
-
-        /// <summary>
-        /// 取云端中心地址（纯基地址，不带子路径）。
-        /// 所有云端功能（数据库备份 / 未来其他）共用此地址，自行拼子路径。
-        /// </summary>
-        public string GetCloudServerUrl()
-            => CloudConfig?.ServerUrl?.TrimEnd('/') ?? "";
-
-        /// <summary>
-        /// 取数据库备份云端接收地址：CloudConfig.ServerUrl + "/api/BackupReceive/Upload"
-        /// </summary>
-        public string GetBackupUploadUrl()
-        {
-            var cloud = CloudConfig?.ServerUrl?.TrimEnd('/');
-            return string.IsNullOrEmpty(cloud) ? "" : $"{cloud}/api/BackupReceive/Upload";
-        }
-
-        /// <summary>
         /// 部署配置
         /// </summary>
         public DeployConfig DeployConfig { get; set; } = new();
@@ -383,18 +361,6 @@ namespace SB.Framework.Core
         public string StorageMode { get; set; } = "Encrypted";
     }
 
-    /// <summary>
-    /// 云端中心配置：所有云端服务（数据库备份接收 / 未来其他）共用此根地址
-    /// </summary>
-    public class CloudConfig
-    {
-        /// <summary>
-        /// 云端中心根地址，如 https://cloud.saibo.club
-        /// 各功能在此地址上拼接子路径：
-        ///   数据库备份接收: {ServerUrl}/api/BackupReceive/Upload
-        /// </summary>
-        public string ServerUrl { get; set; } = "";
-    }
 
     /// <summary>
     /// 部署配置

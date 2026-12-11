@@ -100,12 +100,6 @@ namespace SB.Framework.Models.Dto
         public string AdminDisplayName { get; set; } = "超级管理员";
 
         /// <summary>
-        /// 云端中心根地址（如 https://cloud.saibo.club），纯基地址不带子路径。
-        /// 所有云端服务（授权 / 数据库备份 / 未来其他）共用此地址，运行时各功能自行拼接子路径。
-        /// </summary>
-        public string? CloudServerUrl { get; set; }
-
-        /// <summary>
         /// 部署项目列表（可选）
         /// </summary>
         public List<DeployProjectDto> DeployProjects { get; set; } = new();
