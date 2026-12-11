@@ -10,17 +10,6 @@ namespace SB.Framework.Models
     }
 
     /// <summary>
-    /// 实名认证状态
-    /// </summary>
-    public enum RealNameStatus
-    {
-        Unverified = 0,
-        Reviewing = 1,
-        Verified = 2,
-        Rejected = 3
-    }
-
-    /// <summary>
     /// 邮件发送状态
     /// </summary>
     public enum EmailStatus

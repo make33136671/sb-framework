@@ -40,10 +40,6 @@ namespace SB.Framework.Services
                 .ToList(l => l.UserId)
                 .Count;
 
-            // 实名认证统计
-            var verifiedCount = _fsql.Select<Member>().Where(m => m.RealNameStatus == RealNameStatus.Verified).Count();
-            var pendingReviewCount = _fsql.Select<MemberRealName>().Where(r => r.Status == RealNameStatus.Reviewing).Count();
-
             // 封禁会员
             var bannedCount = _fsql.Select<Member>().Where(m => m.Status == UserStatus.Banned).Count();
 
@@ -54,8 +50,6 @@ namespace SB.Framework.Services
                 yesterdayNewMembers,
                 todayLogins,
                 yesterdayLogins,
-                verifiedCount,
-                pendingReviewCount,
                 bannedCount,
             };
         }
@@ -98,22 +92,11 @@ namespace SB.Framework.Services
             var active = _fsql.Select<Member>().Where(m => m.Status == UserStatus.Active).Count();
             var banned = _fsql.Select<Member>().Where(m => m.Status == UserStatus.Banned).Count();
 
-            var unverified = _fsql.Select<Member>().Where(m => m.RealNameStatus == RealNameStatus.Unverified).Count();
-            var reviewing = _fsql.Select<Member>().Where(m => m.RealNameStatus == RealNameStatus.Reviewing).Count();
-            var verified = _fsql.Select<Member>().Where(m => m.RealNameStatus == RealNameStatus.Verified).Count();
-            var rejected = _fsql.Select<Member>().Where(m => m.RealNameStatus == RealNameStatus.Rejected).Count();
-
             return new
             {
                 status = new[] {
                     new { name = "正常", value = active },
                     new { name = "封禁", value = banned },
-                },
-                realName = new[] {
-                    new { name = "未认证", value = unverified },
-                    new { name = "审核中", value = reviewing },
-                    new { name = "已认证", value = verified },
-                    new { name = "已拒绝", value = rejected },
                 },
             };
         }
@@ -153,48 +136,10 @@ namespace SB.Framework.Services
                     m.Name,
                     m.Avatar,
                     m.Status,
-                    m.RealNameStatus,
                     m.CreatedTime,
                 });
 
             return members;
-        }
-
-        /// <summary>
-        /// 待审核的实名认证
-        /// </summary>
-        public virtual object GetPendingRealNames(int limit = 10)
-        {
-            var list = _fsql.Select<MemberRealName>()
-                .Where(r => r.Status == RealNameStatus.Reviewing)
-                .OrderByDescending(r => r.SubmitTime)
-                .Take(limit)
-                .ToList(r => new
-                {
-                    r.Id,
-                    r.MemberId,
-                    r.RealName,
-                    r.SubmitTime,
-                });
-
-            // 查关联用户名
-            var memberIds = list.Select(r => r.MemberId).Distinct().ToList();
-            var memberMap = memberIds.Count > 0
-                ? _fsql.Select<Member>().Where(m => memberIds.Contains(m.Id))
-                    .ToList(m => new { m.Id, m.Username })
-                    .ToDictionary(m => m.Id, m => m.Username)
-                : new Dictionary<int, string>();
-
-            var data = list.Select(r => new
-            {
-                r.Id,
-                r.MemberId,
-                MemberUsername = memberMap.ContainsKey(r.MemberId) ? memberMap[r.MemberId] : "-",
-                r.RealName,
-                r.SubmitTime,
-            });
-
-            return data;
         }
 
         /// <summary>

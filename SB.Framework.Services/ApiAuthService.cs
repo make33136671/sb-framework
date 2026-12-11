@@ -152,8 +152,6 @@ namespace SB.Framework.Services
                 Avatar = "/logo.png",
                 CreatedTime = AppTime.Now,
                 LastOnlineTime = AppTime.Now,
-                CreditScore = 100,
-                RealNameStatus = RealNameStatus.Unverified,
                 InvitationCode = GenerateInvitationCode(),
                 ParentId = inviter?.Id,
                 AncestryPath = inviter != null
@@ -244,8 +242,6 @@ namespace SB.Framework.Services
                 user.Username,
                 user.Name,
                 Avatar = user.Avatar.ToAbsoluteUrl(ctx!),
-                user.CreditScore,
-                user.RealNameStatus,
                 user.InvitationCode,
                 HasPaymentPassword = !string.IsNullOrEmpty(user.PaymentPassword),
                 user.ParentId,
@@ -303,69 +299,5 @@ namespace SB.Framework.Services
             UpdateDiy.UpdateColumns(c => c.PaymentPassword).SetSource(user).ExecuteAffrows();
         }
 
-        /// <summary>
-        /// 提交实名认证
-        /// </summary>
-        public virtual void SubmitRealName(string realName, string idNumber, string idFrontImage, string idBackImage)
-        {
-            int userId = GetCurrentUserId();
-            var user = Select.Where(c => c.Id == userId).First();
-            if (user == null) throw ApiException.BusinessRule("用户不存在");
-
-            if (user.RealNameStatus == RealNameStatus.Verified)
-                throw ApiException.BusinessRule("您已完成实名认证");
-            if (user.RealNameStatus == RealNameStatus.Reviewing)
-                throw ApiException.BusinessRule("您的认证正在审核中，请耐心等待");
-
-            if (string.IsNullOrEmpty(realName) || string.IsNullOrEmpty(idNumber)
-                || string.IsNullOrEmpty(idFrontImage) || string.IsNullOrEmpty(idBackImage))
-                throw ApiException.BusinessRule("请完善所有认证信息");
-
-            var record = new MemberRealName
-            {
-                MemberId = userId,
-                RealName = realName,
-                IdNumber = idNumber,
-                IdFrontImage = idFrontImage,
-                IdBackImage = idBackImage,
-                Status = RealNameStatus.Reviewing,
-            };
-
-            _fsql.Insert(record).ExecuteAffrows();
-
-            user.RealNameStatus = RealNameStatus.Reviewing;
-            UpdateDiy.UpdateColumns(c => c.RealNameStatus).SetSource(user).ExecuteAffrows();
-        }
-
-        /// <summary>
-        /// 获取实名认证信息
-        /// </summary>
-        public virtual object GetRealNameInfo()
-        {
-            int userId = GetCurrentUserId();
-            var user = Select.Where(c => c.Id == userId).First();
-            if (user == null) throw ApiException.BusinessRule("用户不存在");
-
-            var record = _fsql.Select<MemberRealName>()
-                .Where(c => c.MemberId == userId)
-                .OrderByDescending(c => c.Id)
-                .First();
-
-            if (record == null)
-                return new { Status = (int)RealNameStatus.Unverified };
-
-            var ctx = _httpContextAccessor.HttpContext;
-            return new
-            {
-                Status = (int)record.Status,
-                record.RealName,
-                record.IdNumber,
-                IdFrontImage = record.IdFrontImage.ToAbsoluteUrl(ctx),
-                IdBackImage = record.IdBackImage.ToAbsoluteUrl(ctx),
-                record.RejectReason,
-                record.SubmitTime,
-                record.ReviewTime,
-            };
-        }
     }
 }

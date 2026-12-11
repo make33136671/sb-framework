@@ -36,10 +36,6 @@ namespace SB.Framework.WebApi.Controllers
         [HttpGet("recentmembers")]
         public object RecentMembers(int limit = 10) => _service.GetRecentMembers(limit);
 
-        /// <summary>待审核实名</summary>
-        [HttpGet("pendingrealnames")]
-        public object PendingRealNames(int limit = 10) => _service.GetPendingRealNames(limit);
-
         /// <summary>登录趋势</summary>
         [HttpGet("logintrend")]
         public object LoginTrend(int days = 7) => _service.GetLoginTrend(days);

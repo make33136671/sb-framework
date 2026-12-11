@@ -61,18 +61,6 @@ namespace SB.Framework.Models
         public string? PaymentPassword { get; set; }
 
         /// <summary>
-        /// 信用分
-        /// </summary>
-        [Column(Name = "CreditScore")]
-        public int CreditScore { get; set; } = 100;
-
-        /// <summary>
-        /// 实名认证状态
-        /// </summary>
-        [Column(Name = "RealNameStatus")]
-        public RealNameStatus RealNameStatus { get; set; } = RealNameStatus.Unverified;
-
-        /// <summary>
         /// 邀请码
         /// </summary>
         [Column(Name = "InvitationCode", IsNullable = true)]

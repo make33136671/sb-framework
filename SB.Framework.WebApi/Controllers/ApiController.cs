@@ -85,15 +85,6 @@ public class ApiController : Controller
         // 原 Result.Success("退出成功")：只有提示文案、没有数据，收敛为无响应体命令端点
     }
 
-    /// <summary>提交实名认证（纯命令，无响应体）</summary>
-    [HttpPost("authsubmitrealname")]
-    public void AuthSubmitRealName([FromBody] AppSubmitRealNameRequest request)
-        => _authService.SubmitRealName(request.RealName, request.IdNumber, request.IdFrontImage, request.IdBackImage);
-
-    /// <summary>当前用户的实名认证信息</summary>
-    [HttpGet("authrealnameinfo")]
-    public object AuthRealNameInfo() => _authService.GetRealNameInfo();
-
     #endregion
 
     #region 安全
@@ -175,15 +166,6 @@ public class ApiController : Controller
     {
         /// <summary>新头像 URL</summary>
         public string Avatar { get; set; } = "";
-    }
-
-    /// <summary>提交实名认证请求体</summary>
-    public sealed record AppSubmitRealNameRequest
-    {
-        public string RealName { get; set; } = "";
-        public string IdNumber { get; set; } = "";
-        public string IdFrontImage { get; set; } = "";
-        public string IdBackImage { get; set; } = "";
     }
 
     /// <summary>修改登录/支付密码请求体</summary>
