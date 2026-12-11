@@ -58,8 +58,11 @@ namespace SB.Framework.WebApi.Controllers
 
         /// <summary>
         /// 直传单个文件（小文件场景）
+        /// 注意：必须显式写 "direct" 子路径 —— 下面的 ChunkUpload 也用无参 [HttpPost]，
+        /// 两个都落在 /admin/upload 会导致 "matched multiple endpoints" 500。
+        /// 前端 api.upload 调的正是 /admin/upload/direct，与此处保持一致。
         /// </summary>
-        [HttpPost]
+        [HttpPost("direct")]
         [AllowMultipart("文件直传：唯一的二进制载体，只能 multipart/form-data")]
         [RequestSizeLimit(2L * 1024 * 1024 * 1024)]
         public object Direct(IFormFile file)
@@ -78,8 +81,9 @@ namespace SB.Framework.WebApi.Controllers
 
         /// <summary>
         /// 上传单个分片
+        /// 显式 "chunkupload" 子路径，避开与 Direct 的 /admin/upload 冲突。
         /// </summary>
-        [HttpPost]
+        [HttpPost("chunkupload")]
         [AllowMultipart("分片上传：分片二进制只能随 multipart/form-data 传输")]
         [RequestSizeLimit(20 * 1024 * 1024)]
         public void ChunkUpload([FromForm] string uploadId, [FromForm] int chunkIndex, IFormFile chunk)
