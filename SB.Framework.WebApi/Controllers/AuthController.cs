@@ -82,7 +82,7 @@ public class AuthController : Controller
     [HttpPost("updateprofile")]
     public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequest request)
     {
-        await _adminService.UpdateProfileAsync(request.Name, request.Nickname);
+        await _adminService.UpdateProfileAsync(request.Name, request.Nickname, request.TimeZone);
         return NoContent();
     }
 
@@ -168,6 +168,12 @@ public class AuthController : Controller
     {
         public string Name { get; set; } = "";
         public string Nickname { get; set; } = "";
+
+        /// <summary>
+        /// IANA 时区 ID（如 Asia/Shanghai、Asia/Phnom_Penh）。
+        /// null = 不修改该字段；空串 = 清空（前端回退到浏览器时区）。
+        /// </summary>
+        public string? TimeZone { get; set; }
     }
 
     /// <summary>绑定验证器请求体</summary>

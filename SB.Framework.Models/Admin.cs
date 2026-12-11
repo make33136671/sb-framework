@@ -99,6 +99,14 @@ namespace SB.Framework.Models
         public AccountType AccountType { get; set; } = AccountType.Human;
 
         /// <summary>
+        /// 用户时区（IANA ID，如 Asia/Shanghai、Asia/Phnom_Penh）。
+        /// 为空表示用户未设置 —— 前端按「浏览器时区 → 兜底 Asia/Shanghai」三级回退。
+        /// 仅用于展示层的本地化格式化，不参与任何存库时间的计算（存库一律 UTC）。
+        /// </summary>
+        [Column(Name = "TimeZone", StringLength = 64, IsNullable = true)]
+        public string? TimeZone { get; set; }
+
+        /// <summary>
         /// 伪删除
         /// </summary>
         [Column(Name = "IsDeleted", IsNullable = false, InsertValueSql = "false")]

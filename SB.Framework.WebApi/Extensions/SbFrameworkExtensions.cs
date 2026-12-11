@@ -246,10 +246,20 @@ public static class SbFrameworkExtensions
             var excludeControllers = configuration.GetSection("ExcludeControllers").Get<string[]>();
             if (excludeControllers?.Length > 0)
                 options.Conventions.Add(new ControllerExclusionConvention(excludeControllers));
+
+            // 全局时间契约（[FromForm] urlencoded / [FromQuery] 走模型绑定，不经 System.Text.Json）：
+            // 任何形态的时间串（带 Z / 带偏移 / 历史裸串）统一规范化为 Kind=Utc。
+            // 必须插在集合最前：MVC 按顺序取第一个非 null 的 binder，内置 DateTime binder 要排在后面。
+            options.ModelBinderProviders.Insert(0, new UtcDateTimeModelBinderProvider());
         }).AddJsonOptions(x =>
         {
             x.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
             x.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+            // 全局时间契约（[FromBody] / 响应）：出 = 带 Z 的 ISO8601，进 = 规范化到 Kind=Utc。
+            // 不加这条时 FreeSql 从 PG 读出的 Kind=Unspecified 会序列化成裸串 "2026-12-12T10:00:00"，
+            // 前端 new Date() 按浏览器时区解析 → 北京/金边各自错位。
+            x.JsonSerializerOptions.Converters.Add(new UtcDateTimeJsonConverter());
+            x.JsonSerializerOptions.Converters.Add(new NullableUtcDateTimeJsonConverter());
         });
         // Content-Type 守卫：契约不符直接 415 + ProblemDetails，而不是把参数绑成 null
         // 让业务层误报「账号密码错误」（docs/API_REDESIGN_PLAN.md §6 第 3 条）

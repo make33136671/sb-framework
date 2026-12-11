@@ -67,7 +67,7 @@ namespace SB.Feature.AccessToken.Controllers
                 {
                     if (expires == null)
                         throw ApiException.BusinessRule($"FullAccess key 必须设置过期时间(最长 {_opt.FullAccessMaxTtlDays} 天)");
-                    if (expires.Value > SB.Framework.Core.Util.AppTime.Now.AddDays(_opt.FullAccessMaxTtlDays))
+                    if (expires.Value > SB.Framework.Core.Util.AppTime.UtcNow.AddDays(_opt.FullAccessMaxTtlDays))
                         throw ApiException.BusinessRule($"FullAccess key 有效期不得超过 {_opt.FullAccessMaxTtlDays} 天");
                 }
             }
@@ -179,8 +179,13 @@ namespace SB.Feature.AccessToken.Controllers
             RevokeReason = k.RevokeReason, CreatedTime = k.CreatedTime, UpdatedTime = k.UpdatedTime,
         };
 
+        /// <summary>
+        /// 解析时间串并规范化到 UTC（Kind=Utc）。
+        /// 必须走 UtcTimeParser：前端传 'YYYY-MM-DD' 这类裸串时，直接 DateTime.TryParse
+        /// 得到 Kind=Unspecified，无法与 UTC 比较，会让「过期判断」在跨时区下错位。
+        /// </summary>
         private static DateTime? ParseDate(string? s)
-            => string.IsNullOrWhiteSpace(s) ? null : (DateTime.TryParse(s, out var d) ? d : null);
+            => SB.Framework.Core.Util.UtcTimeParser.ParseToUtc(s);
 
         /// <summary>签发结果。<see cref="Token"/> 是明文 key,仅本响应返回一次,之后不可再取。</summary>
         public sealed class CreatedKeyDto

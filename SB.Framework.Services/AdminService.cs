@@ -33,7 +33,6 @@ namespace SB.Framework.Services
         public List<SystemSettingDefinition> GetSystemSettings() => new()
         {
             // 数据库备份分类
-            // 注：云端中心地址 (CloudConfig.ServerUrl) 在 appsettings.json 里配，安装向导填写
             // 这里只放跟备份策略相关的运行时可调设置
             new SystemSettingDefinition
             {
@@ -61,18 +60,6 @@ namespace SB.Framework.Services
             },
             new SystemSettingDefinition
             {
-                Key = "backup_upload_enabled",
-                Name = "启用云端备份上传",
-                CategoryName = "数据库备份",
-                CategoryIcon = "ion:save-outline",
-                CategorySort = 60,
-                DisplayType = SystemSettingDisplayType.Switch,
-                DefaultValue = "false",
-                Sort = 2,
-                CantDelete = true,
-            },
-            new SystemSettingDefinition
-            {
                 Key = "backup_keep_local_count",
                 Name = "本地保留备份份数",
                 CategoryName = "数据库备份",
@@ -87,16 +74,15 @@ namespace SB.Framework.Services
 
         public List<MenuDefinition> GetMenus() => new()
         {
-            // Dashboard
+            // Dashboard —— 只保留「分析页」，菜单点击直接进入分析页（不再有二级菜单）
             new MenuDefinition
             {
-                Name = "Dashboard", Path = "/dashboard", Component = "LAYOUT",
+                Name = "Dashboard", Path = "/dashboard", Component = "/dashboard/index",
                 Redirect = "/dashboard/analytics", Title = "仪表盘",
                 Icon = "ion:grid-outline", OrderNo = 0,
                 Children = new()
                 {
-                    new() { Name = "Analytics", Path = "/dashboard/analytics", Component = "/dashboard/analytics/index", Title = "分析页", Icon = "lucide:area-chart", OrderNo = 1 },
-                    new() { Name = "Workspace", Path = "/dashboard/workspace", Component = "/dashboard/workspace/index", Title = "工作台", Icon = "carbon:workspace", OrderNo = 2 },
+                    new() { Name = "Analytics", Path = "/dashboard/analytics", Component = "/dashboard/analytics/index", Title = "分析页", Icon = "lucide:area-chart", OrderNo = 1, HideInMenu = true },
                 }
             },
             // System
@@ -279,6 +265,8 @@ namespace SB.Framework.Services
                 parentId = admin.ParentId,
                 BindGoogle = admin.AuthenticatorBindTime.HasValue,
                 admin.AuthenticatorBindTime,
+                // 用户时区（IANA ID）。为空 = 用户未设置，前端按「浏览器时区 → 兜底 Asia/Shanghai」回退
+                timeZone = admin.TimeZone,
                 homePath = homePath
             };
         }
@@ -315,9 +303,10 @@ namespace SB.Framework.Services
         }
 
         /// <summary>
-        /// 修改个人资料（姓名、昵称）
+        /// 修改个人资料（姓名、昵称、时区）
         /// </summary>
-        public virtual async Task UpdateProfileAsync(string name, string nickname)
+        /// <param name="timeZone">IANA 时区 ID；null=不修改，空串=清空（回退浏览器时区）</param>
+        public virtual async Task UpdateProfileAsync(string name, string nickname, string? timeZone = null)
         {
             int userId = _httpContextAccessor.HttpContext.User.Id();
             if (userId <= 0) throw ApiException.BusinessRule("授权失效!");
@@ -347,7 +336,41 @@ namespace SB.Framework.Services
             admin.Name = name;
             admin.Nickname = nickname;
 
-            UpdateDiy.UpdateColumns(c => new { c.Name, c.Nickname }).SetSource(admin).ExecuteAffrows();
+            if (timeZone == null)
+            {
+                UpdateDiy.UpdateColumns(c => new { c.Name, c.Nickname }).SetSource(admin).ExecuteAffrows();
+                return;
+            }
+
+            // 校验时区合法性：只接受系统时区库里的 IANA ID，防止写入脏值导致前端格式化抛错
+            var tz = timeZone.Trim();
+            if (tz.Length > 0)
+            {
+                if (tz.Length > 64)
+                    throw ApiException.BusinessRule("时区标识过长");
+
+                bool valid;
+                try
+                {
+                    TimeZoneInfo.FindSystemTimeZoneById(tz);
+                    valid = true;
+                }
+                catch (TimeZoneNotFoundException)
+                {
+                    valid = false;
+                }
+                catch (InvalidTimeZoneException)
+                {
+                    valid = false;
+                }
+
+                if (!valid)
+                    throw ApiException.BusinessRule($"无效的时区标识: {tz}");
+            }
+
+            admin.TimeZone = tz.Length == 0 ? null : tz;
+
+            UpdateDiy.UpdateColumns(c => new { c.Name, c.Nickname, c.TimeZone }).SetSource(admin).ExecuteAffrows();
         }
 
         /// <summary>
