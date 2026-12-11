@@ -10,22 +10,16 @@ namespace SB.Framework.Services
     {
         #region IModuleInitializer
 
-        public string ModuleName => "邮件管理";
+        public string ModuleName => "邮件服务";  // 管理菜单已移除，仅保留发信能力（验证码/找回密码）
         public string ModuleKey => "Email";
         public int InitOrder => 30;
 
         /// <summary>
         /// Email 服务不声明 owned 类型 —— EmailService/EmailProviderFactory/EmailRateLimitService
         /// 被 ApiController(IVerificationCodeService) 横向依赖，必须始终注册，不能随模块禁用而跳过。
-        /// 仅通过 GetOwnedControllerNames() 移除专属 Controller 端点(404)，服务本身保留。
+        /// 邮件管理菜单/页面/EmailConfigController 已移除，本服务仅保留发信能力。
         /// </summary>
         public Type[] GetOwnedTypes() => Array.Empty<Type>();
-
-        /// <summary>EmailConfigController 全名（位于 SB.Framework.WebApi，Services 无法 typeof 引用）。</summary>
-        public string[] GetOwnedControllerNames() => new[]
-        {
-            "SB.Framework.WebApi.Controllers.EmailConfigController",
-        };
 
         public Type[] GetEntityTypes() => new[]
         {
@@ -33,20 +27,6 @@ namespace SB.Framework.Services
             typeof(EmailVerificationCode), typeof(EmailLog),
         };
 
-        public List<MenuDefinition> GetMenus() => new()
-        {
-            new MenuDefinition
-            {
-                Name = "Email", Path = "/email", Component = "LAYOUT",
-                Title = "邮件管理", Icon = "ion:mail-outline", OrderNo = 80,
-                Children = new()
-                {
-                    new() { Name = "EmailConfig", Path = "/email/config", Component = "/email/config/index", Title = "邮件配置", Icon = "ion:settings-outline", OrderNo = 1 },
-                    new() { Name = "EmailTemplate", Path = "/email/template", Component = "/email/template/index", Title = "邮件模板", Icon = "ion:document-text-outline", OrderNo = 2 },
-                    new() { Name = "EmailLog", Path = "/email/log", Component = "/email/log/index", Title = "发送日志", Icon = "ion:list-outline", OrderNo = 3 },
-                }
-            },
-        };
 
         #endregion
 
