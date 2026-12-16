@@ -98,10 +98,13 @@ jobs:
 
       # 推送全部包。
       #
-      # 不加 --skip-duplicate：它会把 409 一律当作"版本已存在"静默跳过并返回 0，
-      # 连"key 不对"这类失败也一起吞掉 —— job 显示成功、包却没上去，正是
-      # 这次 run 的症状。宁可重复推送报错（人工确认是版本号忘 bump 还是真的重跑），
-      # 也不要假成功。同版本重跑前请先 bump 版本号。
+      # --skip-duplicate：已存在的同版本包会被跳过（nuget.org 返回 409），
+      # 使重跑 workflow 幂等、不因"上一轮已经推成功"而报错。
+      #
+      # 它曾害过一次假成功（job 显示成功、nuget.org 上却没包）：当时误以为
+      # 包没推上去，实际是 nuget.org 的索引有 CDN 缓存延迟，去查 flatcontainer
+      # 时还是旧版本。所以真正兜底的是上面的 `Verify temp API key`：
+      # 拿不到 key 直接失败，不会让 push 静默跳过。
       - name: Push packages
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
@@ -123,7 +126,8 @@ jobs:
             # 最后统一以非 0 退出（这样一次就能看到所有包的结果）
             if ! dotnet nuget push "$pkg" \
               --source https://api.nuget.org/v3/index.json \
-              --api-key "$NUGET_API_KEY" 2>&1; then
+              --api-key "$NUGET_API_KEY" \
+              --skip-duplicate 2>&1; then
               echo "::error::推送失败: $(basename "$pkg")"
               FAILED=$((FAILED + 1))
             fi
@@ -132,4 +136,4 @@ jobs:
             echo "::error::共有 $FAILED 个包推送失败"
             exit 1
           fi
-          echo "全部 ${#pkgs[@]} 个包推送成功"
+          echo "全部 ${#pkgs[@]} 个包处理完成（已存在的版本被跳过）"
