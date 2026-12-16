@@ -39,7 +39,7 @@ ALL_PROJECTS=(
   SB.Framework.WebApi
   SB.Framework.Analyzers
   SB.Feature.AccessToken
-  SB.Feature.BackupReceive
+  SB.FlowEngine
 )
 
 # 推送目标（2026-10-08 新增 nuget.org）
