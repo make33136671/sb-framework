@@ -89,6 +89,12 @@ jobs:
             exit 1
           fi
           echo "key 长度: ${#NUGET_API_KEY}"
+          # 只打印格式特征（绝不打印 key 本身）
+          case "$NUGET_API_KEY" in
+            *[!A-Za-z0-9+/=]*) echo "::warning::key 含非 base64 字符，可能格式异常" ;;
+            *) echo "key 格式: base64-like，看起来正常" ;;
+          esac
+          echo "key 前 4 位: ${NUGET_API_KEY:0:4}..."
 
       # 推送全部包。
       #
@@ -107,9 +113,23 @@ jobs:
             echo "::error::dist/nupkgs 下没有 nupkg —— 打包步骤没有产出"
             exit 1
           fi
+          echo "待推送包数: ${#pkgs[@]}"
+          ls -1 dist/nupkgs/
+          FAILED=0
           for pkg in "${pkgs[@]}"; do
+            echo "============================================="
             echo "--- pushing $(basename "$pkg")"
-            dotnet nuget push "$pkg" \
+            # 用 || 接住失败，输出完整错误后继续推剩下的包，
+            # 最后统一以非 0 退出（这样一次就能看到所有包的结果）
+            if ! dotnet nuget push "$pkg" \
               --source https://api.nuget.org/v3/index.json \
-              --api-key "$NUGET_API_KEY"
+              --api-key "$NUGET_API_KEY" 2>&1; then
+              echo "::error::推送失败: $(basename "$pkg")"
+              FAILED=$((FAILED + 1))
+            fi
           done
+          if [ "$FAILED" -gt 0 ]; then
+            echo "::error::共有 $FAILED 个包推送失败"
+            exit 1
+          fi
+          echo "全部 ${#pkgs[@]} 个包推送成功"
