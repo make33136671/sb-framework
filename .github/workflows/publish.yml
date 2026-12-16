@@ -1,0 +1,91 @@
+name: Publish to NuGet
+
+# 走 nuget.org 的 Trusted Publishing（OIDC 换取 1 小时短期 API key），
+# 不再存长期 API key —— 本仓库没有 NuGet secret，也不能有。
+#
+# 前置（已在 nuget.org 配好 Trusted Publishing policy）：
+#   Repository Owner: make33136671
+#   Repository:       sb-framework
+#   Workflow File:    publish.yml
+#   Scopes:           Push new packages and package versions
+#   Glob:             SB.*
+# policy 里的 Workflow File 只填文件名（不带 .github/workflows/ 路径），
+# 所以本文件不能改名，否则 OIDC token 的 claim 对不上、换不到 key。
+#
+# 触发方式：GitHub 仓库页面 Actions → "Publish to NuGet" → Run workflow。
+# 也可以推版本标签（v*）触发。
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+# Trusted Publishing 需要 id-token: write（请求 GitHub 的 OIDC token），
+# contents: read 用于 checkout。其余权限一律不给。
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # 打包。复用 scripts/pack-push.sh 的「删 bin/obj 干净重建」逻辑：
+      # 0.4.3 事故就是版本号 bump 了但程序集版本没变，派生项目运行时
+      # FileNotFoundException。脚本里已强制清理，这里只打包不推送
+      # （--no-push），推送由下面用临时 key 完成。
+      #
+      # 注意：本仓库 NuGet.config 里有个内网 BaGet 源（192.168.2.110），
+      # GitHub runner 访问不到；restore 时用默认的 nuget.org 源即可，
+      # 所以这里把 NuGet.config 的 internal 源临时清掉。
+      - name: Restore with nuget.org only
+        run: |
+          cat > NuGet.config <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+            </packageSources>
+          </configuration>
+          XML
+          git diff --stat
+
+      - name: Pack (no push)
+        run: ./scripts/pack-push.sh --source nuget --no-push
+
+      - name: List generated packages
+        run: ls -1 dist/nupkgs/*.nupkg
+
+      # OIDC → nuget.org 换一个 1 小时有效的临时 API key。
+      # user 必须是 nuget.org 的用户名（profile name），不是邮箱。
+      - name: NuGet login (OIDC → temporary API key)
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          # nuget.org 用户名（profile name，不是邮箱）。就是 Packages Owner
+          # 「saiboniuma」；改用户名时记得同步这里。
+          user: saiboniuma
+
+      # 推送全部包。--skip-duplicate 让"版本已存在"变成无害的跳过，
+      # 这样重跑 workflow 不会因为已经推过的包报错失败。
+      - name: Push packages
+        run: |
+          set -e
+          for pkg in dist/nupkgs/*.nupkg; do
+            echo "--- pushing $(basename "$pkg")"
+            dotnet nuget push "$pkg" \
+              --source https://api.nuget.org/v3/index.json \
+              --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" \
+              --skip-duplicate
+          done
