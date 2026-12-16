@@ -77,15 +77,39 @@ jobs:
           # 「saiboniuma」；改用户名时记得同步这里。
           user: saiboniuma
 
-      # 推送全部包。--skip-duplicate 让"版本已存在"变成无害的跳过，
-      # 这样重跑 workflow 不会因为已经推过的包报错失败。
+      # 显式校验：拿不到 key 就直接失败。否则后面的 dotnet nuget push 会
+      # 因为根本推不上去却仍返回 0，让 job 假成功（曾发生过：run 显示
+      # success 但 nuget.org 上一个包都没有）。
+      - name: Verify temp API key
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: |
+          if [ -z "$NUGET_API_KEY" ]; then
+            echo "::error::NuGet/login 没有返回临时 API key（OIDC 换取失败）"
+            exit 1
+          fi
+          echo "key 长度: ${#NUGET_API_KEY}"
+
+      # 推送全部包。
+      #
+      # 不加 --skip-duplicate：它会把 409 一律当作"版本已存在"静默跳过并返回 0，
+      # 连"key 不对"这类失败也一起吞掉 —— job 显示成功、包却没上去，正是
+      # 这次 run 的症状。宁可重复推送报错（人工确认是版本号忘 bump 还是真的重跑），
+      # 也不要假成功。同版本重跑前请先 bump 版本号。
       - name: Push packages
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
           set -e
-          for pkg in dist/nupkgs/*.nupkg; do
+          shopt -s nullglob
+          pkgs=(dist/nupkgs/*.nupkg)
+          if [ ${#pkgs[@]} -eq 0 ]; then
+            echo "::error::dist/nupkgs 下没有 nupkg —— 打包步骤没有产出"
+            exit 1
+          fi
+          for pkg in "${pkgs[@]}"; do
             echo "--- pushing $(basename "$pkg")"
             dotnet nuget push "$pkg" \
               --source https://api.nuget.org/v3/index.json \
-              --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" \
-              --skip-duplicate
+              --api-key "$NUGET_API_KEY"
           done
