@@ -267,6 +267,8 @@ namespace SB.Framework.Services
                 admin.AuthenticatorBindTime,
                 // 用户时区（IANA ID）。为空 = 用户未设置，前端按「浏览器时区 → 兜底 Asia/Shanghai」回退
                 timeZone = admin.TimeZone,
+                // 用户语言（如 zh-CN、en-US）。为空 = 未设置，前端回退到浏览器语言/默认语言
+                locale = admin.Locale,
                 homePath = homePath
             };
         }
@@ -303,10 +305,11 @@ namespace SB.Framework.Services
         }
 
         /// <summary>
-        /// 修改个人资料（姓名、昵称、时区）
+        /// 修改个人资料（姓名、昵称、时区、语言）
         /// </summary>
         /// <param name="timeZone">IANA 时区 ID；null=不修改，空串=清空（回退浏览器时区）</param>
-        public virtual async Task UpdateProfileAsync(string name, string nickname, string? timeZone = null)
+        /// <param name="locale">语言标识（如 zh-CN、en-US）；null=不修改，空串=清空（回退浏览器语言）</param>
+        public virtual async Task UpdateProfileAsync(string name, string nickname, string? timeZone = null, string? locale = null)
         {
             int userId = _httpContextAccessor.HttpContext.User.Id();
             if (userId <= 0) throw ApiException.BusinessRule("授权失效!");
@@ -336,41 +339,67 @@ namespace SB.Framework.Services
             admin.Name = name;
             admin.Nickname = nickname;
 
-            if (timeZone == null)
+            // 只更新本次调用方显式传入的字段（null = 不修改，保持库里原值）
+            // 时区：null=不修改；空串=清空（回退浏览器时区）
+            if (timeZone != null)
             {
-                UpdateDiy.UpdateColumns(c => new { c.Name, c.Nickname }).SetSource(admin).ExecuteAffrows();
-                return;
+                var tz = timeZone.Trim();
+                if (tz.Length > 0)
+                {
+                    if (tz.Length > 64)
+                        throw ApiException.BusinessRule("时区标识过长");
+
+                    bool valid;
+                    try
+                    {
+                        TimeZoneInfo.FindSystemTimeZoneById(tz);
+                        valid = true;
+                    }
+                    catch (TimeZoneNotFoundException)
+                    {
+                        valid = false;
+                    }
+                    catch (InvalidTimeZoneException)
+                    {
+                        valid = false;
+                    }
+
+                    if (!valid)
+                        throw ApiException.BusinessRule($"无效的时区标识: {tz}");
+                }
+
+                admin.TimeZone = tz.Length == 0 ? null : tz;
             }
 
-            // 校验时区合法性：只接受系统时区库里的 IANA ID，防止写入脏值导致前端格式化抛错
-            var tz = timeZone.Trim();
-            if (tz.Length > 0)
+            // 语言：null=不修改；空串=清空（回退浏览器语言）
+            if (locale != null)
             {
-                if (tz.Length > 64)
-                    throw ApiException.BusinessRule("时区标识过长");
-
-                bool valid;
-                try
-                {
-                    TimeZoneInfo.FindSystemTimeZoneById(tz);
-                    valid = true;
-                }
-                catch (TimeZoneNotFoundException)
-                {
-                    valid = false;
-                }
-                catch (InvalidTimeZoneException)
-                {
-                    valid = false;
-                }
-
-                if (!valid)
-                    throw ApiException.BusinessRule($"无效的时区标识: {tz}");
+                var loc = locale.Trim();
+                if (loc.Length > 16)
+                    throw ApiException.BusinessRule("语言标识过长");
+                admin.Locale = loc.Length == 0 ? null : loc;
             }
 
-            admin.TimeZone = tz.Length == 0 ? null : tz;
-
-            UpdateDiy.UpdateColumns(c => new { c.Name, c.Nickname, c.TimeZone }).SetSource(admin).ExecuteAffrows();
+            if (timeZone != null && locale != null)
+            {
+                UpdateDiy.UpdateColumns(c => new { c.Name, c.Nickname, c.TimeZone, c.Locale })
+                    .SetSource(admin).ExecuteAffrows();
+            }
+            else if (timeZone != null)
+            {
+                UpdateDiy.UpdateColumns(c => new { c.Name, c.Nickname, c.TimeZone })
+                    .SetSource(admin).ExecuteAffrows();
+            }
+            else if (locale != null)
+            {
+                UpdateDiy.UpdateColumns(c => new { c.Name, c.Nickname, c.Locale })
+                    .SetSource(admin).ExecuteAffrows();
+            }
+            else
+            {
+                UpdateDiy.UpdateColumns(c => new { c.Name, c.Nickname })
+                    .SetSource(admin).ExecuteAffrows();
+            }
         }
 
         /// <summary>

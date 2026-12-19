@@ -82,7 +82,7 @@ public class AuthController : Controller
     [HttpPost("updateprofile")]
     public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequest request)
     {
-        await _adminService.UpdateProfileAsync(request.Name, request.Nickname, request.TimeZone);
+        await _adminService.UpdateProfileAsync(request.Name, request.Nickname, request.TimeZone, request.Locale);
         return NoContent();
     }
 
@@ -174,6 +174,12 @@ public class AuthController : Controller
         /// null = 不修改该字段；空串 = 清空（前端回退到浏览器时区）。
         /// </summary>
         public string? TimeZone { get; set; }
+
+        /// <summary>
+        /// 语言标识（如 zh-CN、en-US）。
+        /// null = 不修改该字段；空串 = 清空（前端回退到浏览器语言）。
+        /// </summary>
+        public string? Locale { get; set; }
     }
 
     /// <summary>绑定验证器请求体</summary>

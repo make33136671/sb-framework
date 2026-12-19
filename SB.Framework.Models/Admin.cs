@@ -107,6 +107,13 @@ namespace SB.Framework.Models
         public string? TimeZone { get; set; }
 
         /// <summary>
+        /// 用户语言（BCP 47 / i18n locale 标识，如 zh-CN、en-US）。
+        /// 为空表示用户未设置 —— 前端回退到浏览器语言 / 默认语言。
+        /// </summary>
+        [Column(Name = "Locale", StringLength = 16, IsNullable = true)]
+        public string? Locale { get; set; }
+
+        /// <summary>
         /// 伪删除
         /// </summary>
         [Column(Name = "IsDeleted", IsNullable = false, InsertValueSql = "false")]
