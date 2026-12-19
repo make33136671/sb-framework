@@ -17,7 +17,7 @@ namespace SB.Framework.Core.Util
         /// <param name="randomLength">随机数字长度</param>
         public static string GenerateDateTimeNo(int randomLength = 4)
         {
-            return AppTime.Now.ToString("yyyyMMddHHmmssfff") + GenerateNumberNo(randomLength);
+            return AppTime.NowInProjectZone.ToString("yyyyMMddHHmmssfff") + GenerateNumberNo(randomLength);
         }
 
         /// <summary>

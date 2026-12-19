@@ -35,9 +35,12 @@ namespace SB.Framework.Core.Util
 
         /// <summary>
         /// 把一个 DateTime 规范化为 Kind=Utc 的绝对时刻。
+        ///
+        /// ⚠️ 本方法**不得依赖服务器时区**（TZ / 进程时区）：
         ///   Utc          → 原样
-        ///   Local        → 转 UTC
-        ///   Unspecified  → 视为 UTC（裸串即 UTC 数值）
+        ///   Local        → 视为「数值已是 UTC」原样保留（**不**调用 ToUniversalTime()，
+        ///                  因为那会按服务器本地时区再偏移一次，属历史 bug 来源）
+        ///   Unspecified  → 视为 UTC（timestamptz 读出为 Utc；旧库裸值约定即 UTC 数值）
         /// </summary>
         public static DateTime NormalizeToUtc(DateTime dt, string? rawText = null, Action<string>? onRawParsed = null)
         {
@@ -46,7 +49,8 @@ namespace SB.Framework.Core.Util
                 case DateTimeKind.Utc:
                     return dt;
                 case DateTimeKind.Local:
-                    return dt.ToUniversalTime();
+                    // 不转：ToUniversalTime() 依赖服务器时区，会让「同一数据不同机器结果不同」。
+                    return DateTime.SpecifyKind(dt, DateTimeKind.Utc);
                 default:
                     if (rawText != null) onRawParsed?.Invoke(rawText);
                     return DateTime.SpecifyKind(dt, DateTimeKind.Utc);
