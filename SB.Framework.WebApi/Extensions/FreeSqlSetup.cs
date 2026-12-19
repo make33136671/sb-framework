@@ -158,16 +158,14 @@ namespace SB.Framework.WebApi.Extensions
                         textModified = true;
                     }
 
-                    // 修复 4: DateTime Kind=UTC → Kind=Unspecified
-                    // Npgsql 不允许将 UTC DateTime 写入 timestamp (without time zone) 列,
-                    // 将所有 UTC DateTime 参数转为 Kind=Unspecified（保持时间值不变）
-                    foreach (System.Data.Common.DbParameter p in cmd.Parameters)
-                    {
-                        if (p.Value is DateTime dt && dt.Kind == DateTimeKind.Utc)
-                        {
-                            p.Value = DateTime.SpecifyKind(dt, DateTimeKind.Unspecified);
-                        }
-                    }
+                    // 修复 4: 【已废弃】DateTime Kind=UTC → Kind=Unspecified
+                    // 历史原因：所有时间列曾是 timestamp without time zone，Npgsql 拒绝写入
+                    // Kind=Utc 的 DateTime，于是强行抹掉 Kind 保留数值。
+                    // 现行契约是「存储层一律 UTC、列类型 timestamp with time zone」：
+                    // Npgsql 对 timestamptz 列**接受** Kind=Utc 并保留时区语义，强行抹成
+                    // Unspecified 反而让后续读取/比较丢失「这是 UTC」的信息。
+                    // 故本段不再执行。旧库（仍为 without time zone）由迁移 SQL
+                    // docs/TimeContract_Migration.sql 统一转成 timestamptz。
 
                     if (textModified) cmd.CommandText = text;
                 };
@@ -178,6 +176,28 @@ namespace SB.Framework.WebApi.Extensions
             {
                 e.States["Stopwatch"] = Stopwatch.StartNew();
             };
+
+            // ★ 时间契约：所有 DateTime 列在 PostgreSQL 上一律映射为 timestamptz。
+            //
+            // 背景：FreeSql 的 PostgreSQL 默认把 DateTime 映射成 timestamp without time zone，
+            // 而时间契约要求「存储层存 UTC + 列带时区语义」。不带时区的列会丢时区信息：
+            // Npgsql 6+ 还会直接拒绝写入 Kind=Utc 的 DateTime（报错
+            // "Cannot write DateTime with Kind=UTC to PostgreSQL type 'timestamp without time zone'），
+            // 而且 CodeFirst.SyncStructure 会在每次启动时把已迁移的 timestamptz 列改回 timestamp。
+            //
+            // 这里用 Aop.ConfigEntityProperty 全局设置 DbType，覆盖所有实体（含派生项目 /
+            // Feature 模块里的实体），无需在 29 个 DateTime 属性上逐一写 [Column(DbType=...)]。
+            if (isPostgreSql)
+            {
+                fsql.Aop.ConfigEntityProperty += (s, e) =>
+                {
+                    var t = e.Property.PropertyType;
+                    if (t == typeof(DateTime) || t == typeof(DateTime?))
+                    {
+                        e.ModifyResult.DbType = "timestamptz";
+                    }
+                };
+            }
 
             fsql.Aop.CommandAfter += (s, e) =>
             {
