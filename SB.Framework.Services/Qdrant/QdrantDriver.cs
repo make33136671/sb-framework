@@ -168,7 +168,13 @@ public sealed class QdrantDriver : IQdrantDriver, IDisposable
             case Guid g:
                 return new Value { StringValue = g.ToString("D") };
             case DateTime dt:
-                return new Value { StringValue = dt.ToUniversalTime().ToString("O") };
+                // 统一按 UTC 序列化；不调用 ToUniversalTime()（依赖服务器时区）
+                return new Value
+                {
+                    StringValue = (dt.Kind == DateTimeKind.Utc
+                        ? dt
+                        : DateTime.SpecifyKind(dt, DateTimeKind.Utc)).ToString("O"),
+                };
             case DateTimeOffset dto:
                 return new Value { StringValue = dto.ToString("O") };
             case float f:

@@ -468,8 +468,8 @@ namespace SB.Framework.Services
             {
                 var prop = x.GetType().GetProperty("CreatedTime");
                 if (prop?.GetValue(x) is not DateTime dt) return DateTime.MinValue;
-                // kind=Utc 不变, Local 转 UTC, Unspecified 按系统 local 转 UTC
-                return dt.Kind == DateTimeKind.Utc ? dt : dt.ToUniversalTime();
+                // 一律按 UTC 解释（不调用 ToUniversalTime —— 那依赖服务器时区，结果随机器变化）
+                return dt.Kind == DateTimeKind.Utc ? dt : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
             }
             return asc
                 ? items.OrderBy(KeyFn).ToList()
@@ -510,7 +510,7 @@ namespace SB.Framework.Services
         public virtual async Task<object> CreateBackupAsync(string createdBy, string? remark = null, CancellationToken ct = default)
         {
             var db = AppGlobal.AppSettings.DbConfig;
-            var timestamp = AppTime.Now.ToString("yyyyMMdd_HHmmss");
+            var timestamp = AppTime.NowInProjectZone.ToString("yyyyMMdd_HHmmss");
             var sqlFileName = $"{db.Database}_{timestamp}.sql";
             var zipFileName = $"{db.Database}_{timestamp}.zip";
 

@@ -77,7 +77,7 @@ namespace SB.Framework.Services.BackgroundTasks
                 .First();
             if (latest != null)
             {
-                var elapsedHours = (AppTime.UtcNow - latest.CreatedTime.ToUniversalTime()).TotalHours;
+                var elapsedHours = (AppTime.UtcNow - normaliseUtc(latest.CreatedTime)).TotalHours;
                 if (elapsedHours < intervalHours) return Task.FromResult(false);
             }
             return Task.FromResult(true);
@@ -145,8 +145,17 @@ namespace SB.Framework.Services.BackgroundTasks
                 .OrderByDescending(c => c.CreatedTime)
                 .First();
             if (latest == null) return AppTime.UtcNow; // 没备份过 → 下次轮询就备
-            return latest.CreatedTime.ToUniversalTime().AddHours(intervalHours);
+            return normaliseUtc(latest.CreatedTime).AddHours(intervalHours);
         }
+
+        /// <summary>
+        /// 把读出的时间统一成 Kind=Utc。
+        /// 列已是 timestamptz → Npgsql 直接给 Kind=Utc；
+        /// 旧库/旧数据可能仍是 Unspecified —— 一律按 UTC 解释，
+        /// **不调用 ToUniversalTime()**（那会按服务器时区再偏移，结果随机器变化）。
+        /// </summary>
+        private static DateTime normaliseUtc(DateTime dt)
+            => dt.Kind == DateTimeKind.Utc ? dt : DateTime.SpecifyKind(dt, DateTimeKind.Utc);
 
         private static int GetSettingInt(IFreeSql fsql, string key, int def)
         {
