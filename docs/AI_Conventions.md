@@ -114,13 +114,22 @@ framework 全部 controller 参数用 **`[FromForm]`**(不是 `[FromBody]`),前�
 - 软删除：`IsDeleted` 字段 + FreeSql 全局 filter 自动排除
 
 ### 时间（强制，编译期检查 SB0001）
-- **禁用** `DateTime.Now` → 用 `AppTime.Now`（程序时区）
-- **禁用** `DateTime.Today` → 用 `AppTime.Today`
-- **禁用** `DateTime.UtcNow` → 用 `AppTime.UtcNow`
-- 数据库存 UTC：`AppTime.UtcNow`
-- 业务"现在"：`AppTime.Now`（按 appsettings.TimeZone）
-- UTC → 显示：`AppTime.ToLocal(utc)`
+
+**时间契约：全链路 UTC。存储层 UTC / 传输层 UTC（带 Z）/ 展示层按用户时区。**
+这与服务器时区（TZ）、进程时区**完全无关**，不要依赖它们。
+
+- **禁用** `DateTime.Now` / `DateTime.Today` / `DateTime.UtcNow`（SB0001 报错）→ 一律用 `AppTime`
+- **写库/比较/传输一律 `AppTime.UtcNow`（或 `AppTime.Now`，两者等价，都是 UTC）**
+- `AppTime.Now` **就是 UTC**（Kind=Utc），不是「项目时区墙上时间」
+- **需要项目时区墙上时间**（报表按天分桶、日志目录命名等展示/命名场景）→ 显式用
+  `AppTime.NowInProjectZone` / `AppTime.Today` / `AppTime.ToLocal(utc)`
+  ⚠️ 这些返回值 Kind=Unspecified，**严禁写进数据库**，也不要参与时间比较
 - 前端倒计时：`AppTime.ToTimestamp(utcTarget)`，客户端做 `target - now`
+- 数据库列类型：**`timestamp with time zone`（timestamptz）**；
+  旧库迁移见 `docs/TimeContract_Migration.sql`
+- 前端提交时间：走 `toUtcString()`（`apps/web-antd/src/utils/time.ts`），产出带 Z 的 ISO8601
+- 前端展示时间：走 `formatDate` / `formatDateTime`（`@vben/utils`）或 `TimeTag`，按用户时区
+  （`SB_Admin.TimeZone` > 浏览器时区 > Asia/Shanghai）格式化
 
 ### 服务
 - `[AutoDependencyInjection]` 属性自动注册（默认 Scoped）
