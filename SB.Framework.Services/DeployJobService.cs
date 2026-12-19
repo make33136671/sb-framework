@@ -51,7 +51,7 @@ namespace SB.Framework.Services
         {
             var targetDir = Path.Combine(ArchiveRoot, target);
             Directory.CreateDirectory(targetDir);
-            var storageName = $"{AppTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}_{fileName}";
+            var storageName = $"{AppTime.NowInProjectZone:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}_{fileName}";
             var storagePath = Path.Combine(target, storageName);
             File.Copy(sourceFilePath, Path.Combine(ArchiveRoot, storagePath), overwrite: true);
             await Task.CompletedTask;
@@ -62,7 +62,7 @@ namespace SB.Framework.Services
         {
             var targetDir = Path.Combine(ArchiveRoot, target);
             Directory.CreateDirectory(targetDir);
-            var storageName = $"{AppTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}_{fileName}";
+            var storageName = $"{AppTime.NowInProjectZone:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}_{fileName}";
             var storagePath = Path.Combine(target, storageName);
             using var dest = new FileStream(Path.Combine(ArchiveRoot, storagePath), FileMode.Create);
             await stream.CopyToAsync(dest);

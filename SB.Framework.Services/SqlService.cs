@@ -121,7 +121,7 @@ namespace SB.Framework.Services
             bom.CopyTo(result, 0);
             csv.CopyTo(result, bom.Length);
 
-            var fileName = $"query_{AppTime.Now:yyyyMMdd_HHmmss}.csv";
+            var fileName = $"query_{AppTime.NowInProjectZone:yyyyMMdd_HHmmss}.csv";
             return (result, fileName);
         }
 

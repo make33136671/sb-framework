@@ -41,7 +41,7 @@ public class VerificationController : ControllerBase
             // 项目时区（appsettings:TimeZone），如 Asia/Shanghai —— 前端据此做全局时间格式化
             appTimeZone = AppTime.Zone.Id,
             // 当前时区下的服务器时间，便于人工比对
-            serverTime = AppTime.Now,
+            serverTime = AppTime.NowInProjectZone,
             serverUtcTime = AppTime.UtcNow,
             environment = _env.EnvironmentName,
             productCn = appSettings?.ProductCn,

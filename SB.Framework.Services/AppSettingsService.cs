@@ -226,7 +226,7 @@ namespace SB.Framework.Services
             if (!File.Exists(AppSettingsPath)) return;
 
             Directory.CreateDirectory(HistoryDir);
-            var stamp = SB.Framework.Core.Util.AppTime.Now.ToString("yyyyMMdd_HHmmss");
+            var stamp = SB.Framework.Core.Util.AppTime.NowInProjectZone.ToString("yyyyMMdd_HHmmss");
             var dst = Path.Combine(HistoryDir, $"appsettings.{stamp}.bak.json");
             try
             {

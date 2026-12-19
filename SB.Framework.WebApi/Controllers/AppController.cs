@@ -17,7 +17,7 @@ namespace SB.Framework.WebApi.Controllers;
 [ApiController, Authorize(Policy = "JwtAdmin"), Route("admin/app")]
 public class AppController : Controller
 {
-    private static readonly DateTime _startTime = AppTime.Now;
+    private static readonly DateTime _startTime = AppTime.UtcNow;
 
     private readonly IHostApplicationLifetime _appLifetime;
     private readonly ILogger<AppController> _logger;
@@ -94,12 +94,12 @@ public class AppController : Controller
             version,
             environment = _env.EnvironmentName,
             startTime = _startTime.ToString("yyyy-MM-dd HH:mm:ss"),
-            uptime = (AppTime.Now - _startTime).ToString(@"d\.hh\:mm\:ss"),
+            uptime = (AppTime.UtcNow - _startTime).ToString(@"d\.hh\:mm\:ss"),
             machineName = Environment.MachineName,
             dotnetVersion = Environment.Version.ToString(),
             buildTime,
             timeZone = AppTime.Zone.Id,
-            serverTime = AppTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+            serverTime = AppTime.NowInProjectZone.ToString("yyyy-MM-dd HH:mm:ss"),
             installPath = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar),
             // 进程资源
             processId = proc.Id,

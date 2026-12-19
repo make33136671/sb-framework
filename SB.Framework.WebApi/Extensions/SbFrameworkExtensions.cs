@@ -418,7 +418,7 @@ public static class SbFrameworkExtensions
         var logFiles = Directory.GetFiles(logsDir, "*.*", SearchOption.TopDirectoryOnly);
         if (logFiles.Length == 0) return;
 
-        var archiveDir = Path.Combine(logsDir, AppTime.Now.ToString("yyyyMMdd_HHmmss"));
+        var archiveDir = Path.Combine(logsDir, AppTime.NowInProjectZone.ToString("yyyyMMdd_HHmmss"));
         Directory.CreateDirectory(archiveDir);
 
         foreach (var file in logFiles)
