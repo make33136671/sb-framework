@@ -51,10 +51,43 @@ public class AuthController : Controller
     public async Task<object> GetInfo() => await _adminService.GetInfoAsync();
 
     /// <summary>
-    /// 退出管理系统（无响应体：HTTP 204）
+    /// 退出管理系统（无响应体：HTTP 204）。
+    /// 把当前请求携带的 admin token 加入黑名单，使其彻底失效。
+    /// 幂等：无 Authorization header / 非 Bearer / 解析失败都不报错，直接 204。
     /// </summary>
     [HttpPost("logout"), AllowAnonymous]
-    public IActionResult Logout() => NoContent();
+    public async Task<IActionResult> Logout()
+    {
+        // 从 Authorization header 提取 Bearer token（保留 [AllowAnonymous]：即使 token 已过期也允许调登出）
+        var authHeader = Request.Headers["Authorization"].ToString();
+        if (string.IsNullOrWhiteSpace(authHeader) ||
+            !authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            return NoContent(); // 幂等：没带 token 直接成功
+        }
+
+        var token = authHeader["Bearer ".Length..].Trim();
+        if (string.IsNullOrEmpty(token)) return NoContent();
+
+        // 解析 token 的过期时间：成功则用真实 exp；失败/无 exp 时传 null，由服务兜底
+        DateTime? expiresAt = null;
+        try
+        {
+            var jwt = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().ReadJwtToken(token);
+            var expClaim = jwt.Claims.FirstOrDefault(c => c.Type == "exp");
+            if (expClaim != null && long.TryParse(expClaim.Value, out var exp))
+            {
+                expiresAt = DateTimeOffset.FromUnixTimeSeconds(exp).UtcDateTime;
+            }
+        }
+        catch
+        {
+            // 解析失败（非 JWT / 签名异常 / 已过期太严重）→ expiresAt 保持 null，服务兜底
+        }
+
+        await _adminService.LogoutAsync(token, expiresAt);
+        return NoContent();
+    }
 
     /// <summary>
     /// 修改密码

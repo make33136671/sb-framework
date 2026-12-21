@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 using SB.Framework.Core;
 using SB.Framework.Core.Authentication;
 using SB.Framework.Models;
+using SB.Framework.Services;
 
 namespace SB.Framework.WebApi.Extensions;
 
@@ -63,6 +64,33 @@ public static class JwtSetup
                         if (DevAccessKeyMatcher.TryAccept(context)) return Task.CompletedTask;                        var task = HandleApiKey(context);
                         UseQueryAccessTokenForWebSocket(context);
                         return task;
+                    },
+                    // 黑名单校验：退出登录的 token 在此被拒绝（与 JwtApp 的会话校验同位置）
+                    OnTokenValidated = async context =>
+                    {
+                        // 开发万能 Key 已注入身份 → 不做黑名单校验。
+                        // API Key（sk_）路径在 OnMessageReceived 里 context.Success() 短路，
+                        // 根本不会进入 OnTokenValidated，无需额外判断。
+                        if (context.HttpContext.Items[DevKeyItem] is true) return;
+
+                        var blacklistService = context.HttpContext.RequestServices
+                            .GetService(typeof(AdminTokenBlacklistService)) as AdminTokenBlacklistService;
+                        if (blacklistService == null) return; // 未注册 → 不做黑名单校验
+
+                        // 从 Authorization header 提取原始 token
+                        var authHeader = context.Request.Headers["Authorization"].ToString();
+                        if (string.IsNullOrWhiteSpace(authHeader) ||
+                            !authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                            return;
+
+                        var token = authHeader["Bearer ".Length..].Trim();
+                        if (string.IsNullOrEmpty(token)) return;
+
+                        // 校验黑名单：命中即拒绝（与 JwtApp 会话失效提示风格一致）
+                        if (await blacklistService.IsBlacklistedAsync(token))
+                        {
+                            context.Fail("登录已失效，请重新登录");
+                        }
                     },
                     // 失败时统一返回 ProblemDetails（默认是空 401，前端无法分支）
                     OnChallenge = JwtFailureResponder.OnChallengeAsync,

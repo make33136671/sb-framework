@@ -27,7 +27,7 @@ namespace SB.Framework.Services
         public Type[] GetEntityTypes() => new[]
         {
             typeof(Admin), typeof(AdminRole), typeof(AdminRoleMenu), typeof(Menu),
-            typeof(LoginLog),
+            typeof(LoginLog), typeof(AdminTokenBlacklist),
         };
 
         public List<SystemSettingDefinition> GetSystemSettings() => new()
@@ -118,14 +118,16 @@ namespace SB.Framework.Services
         JwtToken _jwtToken;
         MenuService _menuService;
         ICacheService _cacheService;
+        AdminTokenBlacklistService _blacklistService;
 
-        public AdminService(IFreeSql fsql, ILogger<AdminService> logger, IHttpContextAccessor httpContextAccessor, JwtToken jwtToken, MenuService menuService, ICacheService cacheService) : base(fsql, logger)
+        public AdminService(IFreeSql fsql, ILogger<AdminService> logger, IHttpContextAccessor httpContextAccessor, JwtToken jwtToken, MenuService menuService, ICacheService cacheService, AdminTokenBlacklistService blacklistService) : base(fsql, logger)
         {
             _fsql = fsql;
             _httpContextAccessor = httpContextAccessor;
             _jwtToken = jwtToken;
             _menuService = menuService;
             _cacheService = cacheService;
+            _blacklistService = blacklistService;
         }
 
 
@@ -231,10 +233,21 @@ namespace SB.Framework.Services
         }
 
         /// <summary>
-        /// 退出管理系统
+        /// 退出管理系统：把当前 admin token 加入黑名单，使其彻底失效。
+        /// token 为空（无 Authorization header / 非 Bearer）时幂等跳过，不报错。
         /// </summary>
-        public virtual void Logout()
+        /// <param name="token">请求携带的原始 token（由 controller 从 Authorization header 提取）</param>
+        /// <param name="expiresAt">该 token 的过期时间（UTC），用于黑名单记录清理与缓存 TTL</param>
+        public virtual async Task LogoutAsync(string? token, DateTime? expiresAt = null)
         {
+            if (string.IsNullOrWhiteSpace(token)) return;
+
+            // 兜底过期时间：token 解析失败/无 exp 时按当前时间 + JwtAdmin 配置时长估算，
+            // 保证黑名单记录有合理的 ExpiresAt（宁可写长一点，不能写短导致提前失效）
+            var exp = expiresAt ?? AppTime.UtcNow.AddMinutes(1440);
+
+            await _blacklistService.AddAsync(token, exp);
+            _logger.LogInformation("管理员退出登录，token 已加入黑名单");
         }
 
         public virtual async Task<object> GetInfoAsync()
