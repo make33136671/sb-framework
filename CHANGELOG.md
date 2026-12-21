@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- **管理员退出登录把当前 token 加入黑名单（彻底失效）**：`POST /admin/auth/logout` 不再空实现 —— 从 `Authorization: Bearer` 取出当前 admin JWT，写入 `SB_AdminTokenBlacklist`（存 SHA256 摘要 + 过期时间）；`JwtAdmin` 认证链的 `OnTokenValidated` 查黑名单，命中即 `context.Fail("登录已失效，请重新登录")` → 该 token 后续所有请求 401。此前退出只清浏览器本地凭据，token 在服务端仍然有效直到过期。
+  - 新增实体 `SB_AdminTokenBlacklist`（`SB.Framework.Models`，由 `AdminService.GetEntityTypes` 注册自动建表）。
+  - 新增 `AdminTokenBlacklistService`（`SB.Framework.Services`）：DB 主存储、`ICacheService` 加速层；缓存异常/禁用自动降级查库；写入幂等；提供 `CleanupExpiredAsync`。
+  - `AuthController.Logout` 保留 `[AllowAnonymous]`（已过期 token 也允许调登出，幂等 204）。
+  - 涉及包：`SB.Framework.Models`、`SB.Framework.Services`、`SB.Framework.WebApi`（需发版 0.6.2 后方能在派生项目生效）。
+
 ## [0.5.7] - 2026-12-08
 
 > 后台任务职责划分修正：**定时器只管调度，业务开关归业务自己判断**。`SB.Framework.Core 0.5.1` + `SB.Framework.Services 0.5.4`（WebApi 0.5.6 无需升版，随 Services 传递生效）。
